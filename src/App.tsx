@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import {
   Bomb,
   Flag,
@@ -81,6 +84,59 @@ interface BurstEffect {
   particles: ParticleItem[];
 }
 
+interface SavedGame {
+  difficulty: DifficultyKey;
+  board: CellData[][];
+  status: GameStatus;
+  flagsCount: number;
+  seconds: number;
+  soundEnabled: boolean;
+  touchFlagMode: boolean;
+  darkMode: boolean;
+  bestTimes: Record<DifficultyKey, number | null>;
+}
+
+const STORAGE_KEY = 'minesweeper-reborn:game:v1';
+
+function readSavedGame(): SavedGame | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Partial<SavedGame>;
+    const key = saved.difficulty;
+    const config = key ? DIFFICULTIES[key] : undefined;
+    const board = saved.board;
+    const boardIsValid =
+      !!config &&
+      Array.isArray(board) &&
+      board.length === config.rows &&
+      board.every((row) => Array.isArray(row) && row.length === config.cols);
+    const bestTimes = saved.bestTimes;
+
+    return {
+      difficulty: boardIsValid ? key! : 'beginner',
+      board: boardIsValid ? board! : createEmptyBoard(DIFFICULTIES.beginner.rows, DIFFICULTIES.beginner.cols),
+      status: boardIsValid && (saved.status === 'PLAYING' || saved.status === 'WON' || saved.status === 'LOST')
+        ? saved.status
+        : 'IDLE',
+      flagsCount: typeof saved.flagsCount === 'number' ? saved.flagsCount : 0,
+      seconds: typeof saved.seconds === 'number' ? Math.min(999, Math.max(0, saved.seconds)) : 0,
+      soundEnabled: saved.soundEnabled !== false,
+      touchFlagMode: saved.touchFlagMode === true,
+      darkMode: saved.darkMode !== false,
+      bestTimes: {
+        beginner: typeof bestTimes?.beginner === 'number' ? bestTimes.beginner : null,
+        intermediate: typeof bestTimes?.intermediate === 'number' ? bestTimes.intermediate : null,
+        expert: typeof bestTimes?.expert === 'number' ? bestTimes.expert : null,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
 const MODERN_NUMBER_STYLES: Record<number, { dark: string; light: string }> = {
   1: { dark: 'text-sky-400', light: 'text-blue-600' },
   2: { dark: 'text-emerald-400', light: 'text-emerald-600' },
@@ -122,17 +178,24 @@ function createEmptyBoard(rows: number, cols: number): CellData[][] {
 }
 
 export default function App() {
-  const [difficulty, setDifficulty] = useState<DifficultyConfig>(DIFFICULTIES.beginner);
-  const [board, setBoard] = useState<CellData[][]>(() =>
-    createEmptyBoard(DIFFICULTIES.beginner.rows, DIFFICULTIES.beginner.cols)
+  const [savedGame] = useState(readSavedGame);
+  const [difficulty, setDifficulty] = useState<DifficultyConfig>(
+    () => DIFFICULTIES[savedGame?.difficulty ?? 'beginner']
   );
-  const [status, setStatus] = useState<GameStatus>('IDLE');
-  const [flagsCount, setFlagsCount] = useState<number>(0);
-  const [seconds, setSeconds] = useState<number>(0);
+  const [board, setBoard] = useState<CellData[][]>(() =>
+    savedGame?.board ?? createEmptyBoard(DIFFICULTIES.beginner.rows, DIFFICULTIES.beginner.cols)
+  );
+  const [status, setStatus] = useState<GameStatus>(() => savedGame?.status ?? 'IDLE');
+  const [flagsCount, setFlagsCount] = useState<number>(() => savedGame?.flagsCount ?? 0);
+  const [seconds, setSeconds] = useState<number>(() => savedGame?.seconds ?? 0);
   const [isPressingCell, setIsPressingCell] = useState<boolean>(false);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const [touchFlagMode, setTouchFlagMode] = useState<boolean>(false);
-  const [darkMode, setDarkMode] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => savedGame?.soundEnabled ?? true);
+  const [touchFlagMode, setTouchFlagMode] = useState<boolean>(() => savedGame?.touchFlagMode ?? false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => savedGame?.darkMode ?? true);
+  const [bestTimes, setBestTimes] = useState<Record<DifficultyKey, number | null>>(
+    () => savedGame?.bestTimes ?? { beginner: null, intermediate: null, expert: null }
+  );
+  const [isAppActive, setIsAppActive] = useState(true);
   const [streak, setStreak] = useState<number>(0);
   const [bursts, setBursts] = useState<BurstEffect[]>([]);
   const [boardFlash, setBoardFlash] = useState<'none' | 'safe' | 'cascade' | 'danger' | 'win'>('none');
@@ -144,6 +207,24 @@ export default function App() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const burstIdRef = useRef<number>(1);
   const boardContainerRef = useRef<HTMLDivElement | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const touchFlagModeRef = useRef(touchFlagMode);
+  touchFlagModeRef.current = touchFlagMode;
+
+  const triggerHaptic = useCallback((kind: 'light' | 'success' | 'error' = 'light') => {
+    if (Capacitor.isNativePlatform()) {
+      if (kind === 'success' || kind === 'error') {
+        void Haptics.notification({
+          type: kind === 'success' ? NotificationType.Success : NotificationType.Error,
+        });
+      } else {
+        void Haptics.impact({ style: ImpactStyle.Light });
+      }
+    } else if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      navigator.vibrate(kind === 'error' ? [35, 30, 55] : kind === 'success' ? [18, 25, 35] : 12);
+    }
+  }, []);
 
   useEffect(() => {
     const updateViewport = () => {
@@ -155,6 +236,60 @@ export default function App() {
     updateViewport();
     window.addEventListener('resize', updateViewport);
     return () => window.removeEventListener('resize', updateViewport);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const saved: SavedGame = {
+        difficulty: difficulty.key,
+        board,
+        status,
+        flagsCount,
+        seconds,
+        soundEnabled,
+        touchFlagMode,
+        darkMode,
+        bestTimes,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    } catch {
+      // A storage quota or privacy setting should not interrupt a game.
+    }
+  }, [difficulty, board, status, flagsCount, seconds, soundEnabled, touchFlagMode, darkMode, bestTimes]);
+
+  useEffect(() => {
+    const updateVisibility = () => setIsAppActive(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', updateVisibility);
+
+    let disposed = false;
+    let stateHandle: { remove: () => Promise<void> } | undefined;
+    let backHandle: { remove: () => Promise<void> } | undefined;
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => setIsAppActive(isActive))
+        .then((handle) => {
+          if (disposed) void handle.remove();
+          else stateHandle = handle;
+        });
+      void CapacitorApp.addListener('backButton', () => {
+        if (touchFlagModeRef.current) {
+          setTouchFlagMode(false);
+        } else if (window.history.length > 1) {
+          window.history.back();
+        } else {
+          void CapacitorApp.exitApp();
+        }
+      }).then((handle) => {
+        if (disposed) void handle.remove();
+        else backHandle = handle;
+      });
+    }
+
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', updateVisibility);
+      void stateHandle?.remove();
+      void backHandle?.remove();
+    };
   }, []);
 
   // Sinh hiệu ứng hạt (particles) + vòng sóng xung kích + nhãn nổi ngay tại vị trí ô vừa bấm
@@ -330,12 +465,12 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (status !== 'PLAYING') return;
+    if (status !== 'PLAYING' || !isAppActive) return;
     const interval = setInterval(() => {
       setSeconds((prev) => (prev < 999 ? prev + 1 : 999));
     }, 1000);
     return () => clearInterval(interval);
-  }, [status]);
+  }, [status, isAppActive]);
 
   useEffect(() => {
     const handleMouseUp = () => setIsPressingCell(false);
@@ -354,6 +489,11 @@ export default function App() {
       setBursts([]);
       setBoardFlash('none');
       setIsPressingCell(false);
+      longPressTriggeredRef.current = false;
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
     },
     [difficulty]
   );
@@ -502,10 +642,18 @@ export default function App() {
       }
       setFlagsCount(totalMines);
       setStatus('WON');
+      triggerHaptic('success');
+      setBestTimes((previous) => ({
+        ...previous,
+        [difficulty.key]: previous[difficulty.key] === null
+          ? seconds
+          : Math.min(previous[difficulty.key]!, seconds),
+      }));
       playSound('win');
       triggerBoardAura('win');
       spawnBurstAtCell(clickR, clickC, cellSize, gapPx, 'win', '🏆 PHÁ ĐẢO!', `+${newlyRevealedCount} ô`);
     } else if (newlyRevealedCount > 1) {
+      triggerHaptic();
       playSound('cascade', nextStreak);
       triggerBoardAura('cascade');
       spawnBurstAtCell(
@@ -518,6 +666,7 @@ export default function App() {
         nextStreak >= 3 ? `Chuỗi ×${nextStreak}` : 'Mở loang!'
       );
     } else {
+      triggerHaptic();
       playSound('click', nextStreak);
       triggerBoardAura('safe');
       spawnBurstAtCell(
@@ -542,6 +691,7 @@ export default function App() {
 
     setBoard(nextBoard);
     setFlagsCount((prev) => (target.isFlagged ? prev + 1 : prev - 1));
+    triggerHaptic();
     playSound('flag');
   };
 
@@ -567,6 +717,7 @@ export default function App() {
     setStreak(0);
     setBoard(workingBoard);
     setStatus('LOST');
+    triggerHaptic('error');
     playSound('boom');
     triggerBoardAura('danger');
     spawnBurstAtCell(hitR, hitC, cellSize, gapPx, 'explosion', '💥 TRÚNG MÌN!', 'Game Over');
@@ -683,6 +834,29 @@ export default function App() {
     return '🙂';
   };
 
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    setIsPressingCell(false);
+  };
+
+  const startLongPress = (r: number, c: number, pointerType: string) => {
+    if (pointerType === 'mouse' || status === 'WON' || status === 'LOST') return;
+    const cell = board[r][c];
+    if (cell.isRevealed) return;
+
+    longPressTriggeredRef.current = false;
+    setIsPressingCell(true);
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      longPressTimerRef.current = null;
+      setIsPressingCell(false);
+      toggleFlag(r, c);
+    }, 480);
+  };
+
   // Viền phát sáng của khung bàn cờ theo trạng thái bấm đúng / bấm sai
   const auraBorderClass =
     boardFlash === 'danger'
@@ -697,14 +871,14 @@ export default function App() {
 
   return (
     <div
-      className={`h-screen w-screen overflow-hidden flex flex-col items-center justify-center p-2 sm:p-4 transition-colors duration-200 select-none ${
+      className={`app-shell min-h-[100dvh] w-screen overflow-x-hidden overflow-y-auto flex flex-col items-center justify-start sm:justify-center px-2 py-3 sm:p-4 transition-colors duration-200 select-none ${
         darkMode
           ? 'bg-[#0b1120] text-slate-100'
           : 'bg-[#f1f5f9] text-slate-900'
       }`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div className="max-w-full flex flex-col items-center">
+      <div className="w-full max-w-full flex flex-col items-center">
         {/* Thanh điều khiển tinh gọn phía trên bàn cờ */}
         <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-2.5">
           {/* Chọn mức độ */}
@@ -749,6 +923,7 @@ export default function App() {
 
             <button
               onClick={() => setTouchFlagMode(!touchFlagMode)}
+              aria-pressed={touchFlagMode}
               title="Chuyển đổi thao tác nhấp giữa Mở ô và Cắm cờ"
               className={`px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 touchFlagMode
@@ -867,6 +1042,9 @@ export default function App() {
                   {formatCounter(seconds)}
                   <span className="text-[11px] font-semibold opacity-60 ml-0.5">s</span>
                 </div>
+                <div className="mt-0.5 text-[9px] leading-none text-right opacity-70">
+                  Kỷ lục {bestTimes[difficulty.key] === null ? '—' : `${bestTimes[difficulty.key]}s`}
+                </div>
               </div>
               <div
                 className={`w-8 h-8 rounded-xl flex items-center justify-center ${
@@ -883,11 +1061,12 @@ export default function App() {
           {/* Lưới mìn kèm lớp phủ hiệu ứng hạt & vòng sóng xung kích */}
           <div
             ref={boardContainerRef}
-            className={`relative p-2 rounded-2xl border flex justify-center items-center overflow-hidden ${
+            className={`relative p-2 rounded-2xl border flex justify-center items-center max-w-full overflow-auto overscroll-contain ${
               darkMode
                 ? 'bg-slate-950/90 border-slate-800/80'
                 : 'bg-slate-100 border-slate-200/80'
             }`}
+            style={{ WebkitOverflowScrolling: 'touch' }}
           >
             {/* Lớp phủ chớp đỏ cảnh báo khi bấm trúng mìn */}
             {boardFlash === 'danger' && (
@@ -959,7 +1138,20 @@ export default function App() {
                           setIsPressingCell(true);
                         }
                       }}
-                      onClick={() => handleCellClick(rIdx, cIdx)}
+                      onPointerDown={(event) => startLongPress(rIdx, cIdx, event.pointerType)}
+                      onPointerUp={cancelLongPress}
+                      onPointerCancel={() => {
+                        cancelLongPress();
+                        longPressTriggeredRef.current = false;
+                      }}
+                      onPointerLeave={cancelLongPress}
+                      onClick={() => {
+                        if (longPressTriggeredRef.current) {
+                          longPressTriggeredRef.current = false;
+                          return;
+                        }
+                        handleCellClick(rIdx, cIdx);
+                      }}
                       onDoubleClick={() => handleCellDoubleClick(rIdx, cIdx)}
                       onContextMenu={(e) => {
                         e.preventDefault();
@@ -1115,7 +1307,7 @@ export default function App() {
             darkMode ? 'text-slate-400' : 'text-slate-500'
           }`}
         >
-          Chuột trái: Mở ô &nbsp;·&nbsp; Chuột phải: Cắm cờ (🚩) &nbsp;·&nbsp; Lượt nhấp đầu luôn an toàn
+          Chạm/nhấp: Mở ô &nbsp;·&nbsp; Nhấn giữ hoặc bật Cắm cờ: Đánh dấu &nbsp;·&nbsp; Lượt đầu an toàn
         </p>
       </div>
     </div>

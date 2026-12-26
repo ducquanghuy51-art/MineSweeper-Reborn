@@ -2,6 +2,15 @@ node_modules/
 build/
 dist/
 coverage/
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
+android/captures/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+.idea/
 .DS_Store
 *.log
 .env*

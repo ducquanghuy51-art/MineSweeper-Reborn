@@ -1,6 +1,6 @@
 {
-  "name": "Windows 95 Minesweeper (Dò Mìn Kinh Điển)",
-  "description": "Trò chơi Dò Mìn (Minesweeper) kinh điển phong cách Windows 95/98 hoài cổ với hiệu ứng viền nổi 3D, thuật toán loang, bảo đảm an toàn lượt đầu và xuất tệp HTML duy nhất.",
+  "name": "MineSweeper Reborn",
+  "description": "Trò chơi Dò Mìn hiện đại với ba mức khó, thao tác cảm ứng, lưu tiến trình offline và bảo đảm lượt đầu an toàn.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": ["OFFLINE_MINESWEEPER_GAME"]
 }
