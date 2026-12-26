@@ -10,7 +10,9 @@ Game Dò Mìn React + TypeScript được đóng gói thành ứng dụng Androi
 - Hỗ trợ rung nhẹ trên Android, giao diện sáng/tối và âm thanh có thể bật/tắt.
 - Lưu ván đang chơi, tùy chọn và kỷ lục theo từng mức khó trên thiết bị. Đồng hồ dừng khi ứng dụng xuống nền.
 - Chạy offline: giao diện, âm thanh và icon được đóng gói cùng ứng dụng; APK không yêu cầu quyền Internet.
-- Mức Chuyên gia có thể cuộn ngang trên màn hình hẹp; vùng an toàn quanh tai thỏ và thanh điều hướng được tính vào giao diện.
+- Android khóa hướng ngang và hỗ trợ xoay ngang 180 độ. Nếu thiết bị không cho khóa hướng, ứng dụng yêu cầu xoay ngang trước khi chơi.
+- Bố cục ngang đặt điều khiển bên trái và bàn cờ bên phải. Dùng nút thu phóng để phóng to tối đa 200%, sau đó kéo bàn cờ để xem các ô ngoài vùng hiển thị. Chạm vào tỷ lệ để trở về 100%.
+- Giao diện tính vùng an toàn quanh tai thỏ và thanh điều hướng.
 
 ## Chạy bản web
 

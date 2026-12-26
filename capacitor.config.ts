@@ -5,6 +5,7 @@ const config: CapacitorConfig = {
   appName: 'MineSweeper Reborn',
   webDir: 'dist',
   backgroundColor: '#0b1120',
+  plugins: { SystemBars: { style: 'DARK' } },
 };
 
 export default config;

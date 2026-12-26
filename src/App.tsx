@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import {
   Bomb,
@@ -11,12 +11,17 @@ import {
   VolumeX,
   Trophy,
   MousePointerClick,
+  Minus,
+  Plus,
   Sun,
   Moon,
   Sparkles,
+  Smartphone,
 } from 'lucide-react';
 
 type DifficultyKey = 'beginner' | 'intermediate' | 'expert';
+
+const GameSystemTheme = registerPlugin<{ apply(options: { dark: boolean }): Promise<void> }>('GameSystemTheme');
 
 interface DifficultyConfig {
   key: DifficultyKey;
@@ -196,6 +201,7 @@ export default function App() {
     () => savedGame?.bestTimes ?? { beginner: null, intermediate: null, expert: null }
   );
   const [isAppActive, setIsAppActive] = useState(true);
+  const [boardZoom, setBoardZoom] = useState(1);
   const [streak, setStreak] = useState<number>(0);
   const [bursts, setBursts] = useState<BurstEffect[]>([]);
   const [boardFlash, setBoardFlash] = useState<'none' | 'safe' | 'cascade' | 'danger' | 'win'>('none');
@@ -203,6 +209,7 @@ export default function App() {
     width: typeof window !== 'undefined' ? window.innerWidth : 1280,
     height: typeof window !== 'undefined' ? window.innerHeight : 800,
   }));
+  const nativePortrait = Capacitor.isNativePlatform() && viewport.width <= viewport.height;
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const burstIdRef = useRef<number>(1);
@@ -211,6 +218,12 @@ export default function App() {
   const longPressTriggeredRef = useRef(false);
   const touchFlagModeRef = useRef(touchFlagMode);
   touchFlagModeRef.current = touchFlagMode;
+
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() && isAppActive) {
+      void GameSystemTheme.apply({ dark: darkMode }).catch(() => undefined);
+    }
+  }, [darkMode, isAppActive]);
 
   const triggerHaptic = useCallback((kind: 'light' | 'success' | 'error' = 'light') => {
     if (Capacitor.isNativePlatform()) {
@@ -465,12 +478,12 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (status !== 'PLAYING' || !isAppActive) return;
+    if (status !== 'PLAYING' || !isAppActive || nativePortrait) return;
     const interval = setInterval(() => {
       setSeconds((prev) => (prev < 999 ? prev + 1 : 999));
     }, 1000);
     return () => clearInterval(interval);
-  }, [status, isAppActive]);
+  }, [status, isAppActive, nativePortrait]);
 
   useEffect(() => {
     const handleMouseUp = () => setIsPressingCell(false);
@@ -594,7 +607,8 @@ export default function App() {
   };
 
   // Tính toán kích thước ô vuông (cellSize) và khoảng cách (gapPx) động theo màn hình
-  const isCompactLandscape = viewport.width > viewport.height && viewport.height < 600;
+  const isLandscape = viewport.width > viewport.height;
+  const isCompactLandscape = isLandscape && viewport.height < 600;
   const isFinished = status === 'WON' || status === 'LOST';
   const gapPx = isCompactLandscape
     ? difficulty.cols >= 30 ? 1 : 2
@@ -604,7 +618,10 @@ export default function App() {
     ? isFinished ? 248 : 224
     : isFinished ? 255 : 195;
 
-  const availableWidth = Math.max(260, viewport.width - reservedHorizontalPx);
+  const sidebarWidth = Math.min(260, Math.max(168, viewport.width * 0.24));
+  const availableWidth = Math.max(1, isLandscape
+    ? viewport.width - sidebarWidth - 56
+    : viewport.width - reservedHorizontalPx);
   const availableHeight = Math.max(
     isCompactLandscape ? (isFinished ? 128 : 175) : 240,
     viewport.height - reservedVerticalPx
@@ -613,18 +630,20 @@ export default function App() {
   const maxCellByWidth = Math.floor(
     (availableWidth - (difficulty.cols - 1) * gapPx) / difficulty.cols
   );
+  const boardHeight = isLandscape ? Math.max(1, viewport.height - 64) : availableHeight;
   const maxCellByHeight = Math.floor(
-    (availableHeight - (difficulty.rows - 1) * gapPx) / difficulty.rows
+    (boardHeight - (difficulty.rows - 1) * gapPx) / difficulty.rows
   );
 
   const maxIdealCell = difficulty.key === 'beginner' ? 42 : difficulty.key === 'intermediate' ? 32 : 28;
   const minimumCellSize = isCompactLandscape && difficulty.rows >= 16
     ? isFinished ? 9 : 11
     : 16;
-  const cellSize = Math.max(minimumCellSize, Math.min(maxIdealCell, maxCellByWidth, maxCellByHeight));
+  const fitCellSize = Math.max(isLandscape ? 8 : minimumCellSize, Math.min(maxIdealCell, maxCellByWidth, maxCellByHeight));
+  const cellSize = Math.round(fitCellSize * (isLandscape ? boardZoom : 1));
   const compactFontFloor = isCompactLandscape && isFinished ? 9 : 11;
-  const cellFontSize = Math.max(compactFontFloor, Math.round(cellSize * 0.45));
-  const iconFontSize = Math.max(compactFontFloor, Math.round(cellSize * 0.44));
+  const cellFontSize = Math.min(cellSize - 2, Math.max(compactFontFloor, Math.round(cellSize * 0.45)));
+  const iconFontSize = Math.min(cellSize - 2, Math.max(compactFontFloor, Math.round(cellSize * 0.44)));
   const cellBorderRadius = cellSize >= 32 ? 10 : cellSize >= 24 ? 7 : 5;
 
   const evaluateBoardState = (
@@ -882,9 +901,19 @@ export default function App() {
       ? 'border-slate-800 shadow-black/50'
       : 'border-slate-200/90 shadow-slate-300/50';
 
+  if (nativePortrait) {
+    return (
+      <div className="rotate-screen">
+        <span className="brand-mark"><Smartphone size={22} /></span>
+        <strong>Xoay điện thoại sang ngang</strong>
+        <p>MineSweeper Reborn sử dụng màn hình ngang để hiển thị bàn cờ.</p>
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`app-shell min-h-[100dvh] w-screen overflow-x-hidden overflow-y-auto flex flex-col items-center ${
+      className={`app-shell ${isLandscape ? 'landscape-shell' : ''} ${darkMode ? 'dark-game' : 'light-game'} min-h-[100dvh] w-screen overflow-x-hidden overflow-y-auto flex flex-col items-center ${
         isCompactLandscape || viewport.width < 640 ? 'justify-start' : 'justify-center'
       } px-2 py-3 sm:p-4 transition-colors duration-200 select-none ${
         darkMode
@@ -893,12 +922,16 @@ export default function App() {
       }`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div className="w-full max-w-full flex flex-col items-center">
+      <div className={`game-layout w-full max-w-full flex flex-col items-center ${isLandscape ? 'landscape-layout' : ''}`}>
         {/* Thanh điều khiển tinh gọn phía trên bàn cờ */}
-        <div className={`w-full flex flex-wrap items-center justify-between ${isCompactLandscape ? 'gap-1 mb-1' : 'gap-2 mb-2.5'}`}>
+        <div className={`game-toolbar w-full flex flex-wrap items-center justify-between ${isCompactLandscape ? 'gap-1 mb-1' : 'gap-2 mb-2.5'}`}>
+          <div className="landscape-brand">
+            <span className="brand-mark"><Bomb size={22} strokeWidth={2.2} /></span>
+            <span><strong>MineSweeper</strong><small>REBORN</small></span>
+          </div>
           {/* Chọn mức độ */}
           <div
-            className={`flex items-center gap-1 p-1 rounded-xl border ${
+            className={`difficulty-picker flex items-center gap-1 p-1 rounded-xl border ${
               darkMode
                 ? 'bg-slate-900 border-slate-800'
                 : 'bg-slate-200/80 border-slate-300/80'
@@ -910,7 +943,8 @@ export default function App() {
               return (
                 <button
                   key={key}
-                  onClick={() => handleSelectDifficulty(key)}
+                  onClick={() => { setBoardZoom(1); handleSelectDifficulty(key); }}
+                  aria-pressed={isSelected}
                   className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     isSelected
                       ? darkMode
@@ -928,7 +962,7 @@ export default function App() {
           </div>
 
           {/* Chuỗi bấm đúng liên tiếp + Chế độ chuột / cảm ứng, Âm thanh & Sáng/Tối */}
-          <div className="flex items-center gap-1.5">
+          <div className="game-actions flex items-center gap-1.5">
             {streak >= 2 && status === 'PLAYING' && (
               <div className="px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 flex items-center gap-1 animate-tile-reveal">
                 <Sparkles className="w-3.5 h-3.5" />
@@ -985,17 +1019,23 @@ export default function App() {
               {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
+          <div className="landscape-zoom" aria-label="Thu phóng bàn cờ">
+            <span>Thu phóng</span>
+            <button aria-label="Thu nhỏ bàn cờ" disabled={boardZoom <= 1} onClick={() => setBoardZoom(z => Math.max(1, z - 0.5))}><Minus size={16} /></button>
+            <button className="zoom-value" title="Vừa màn hình" onClick={() => setBoardZoom(1)}>{Math.round(boardZoom * 100)}%</button>
+            <button aria-label="Phóng to bàn cờ" disabled={boardZoom >= 2} onClick={() => setBoardZoom(z => Math.min(2, z + 0.5))}><Plus size={16} /></button>
+          </div>
         </div>
 
         {/* Khung chính của trò chơi */}
         <div
-          className={`${isCompactLandscape ? 'rounded-2xl p-2' : 'rounded-3xl p-3 sm:p-4'} border shadow-2xl transition-all duration-200 ${
+          className={`game-frame ${isCompactLandscape ? 'rounded-2xl p-2' : 'rounded-3xl p-3 sm:p-4'} border shadow-2xl transition-all duration-200 ${
             darkMode ? 'bg-slate-900/95' : 'bg-white'
           } ${auraBorderClass} ${status === 'LOST' ? 'animate-board-shake' : ''}`}
         >
           {/* Thanh thông tin trên cùng: Số mìn còn lại — Nút mặt cười ở giữa — Bộ đếm thời gian */}
           <div
-            className={`flex items-center justify-between gap-3 ${isCompactLandscape ? 'px-2 py-1 mb-1.5 rounded-xl' : 'px-3.5 py-2 rounded-2xl mb-3'} border ${
+            className={`game-stats flex items-center justify-between gap-3 ${isCompactLandscape ? 'px-2 py-1 mb-1.5 rounded-xl' : 'px-3.5 py-2 rounded-2xl mb-3'} border ${
               darkMode
                 ? 'bg-slate-950/80 border-slate-800/80'
                 : 'bg-slate-100/90 border-slate-200/80'
@@ -1076,7 +1116,7 @@ export default function App() {
           {/* Lưới mìn kèm lớp phủ hiệu ứng hạt & vòng sóng xung kích */}
           <div
             ref={boardContainerRef}
-            className={`relative ${isCompactLandscape ? 'p-1' : 'p-2'} rounded-2xl border flex justify-center items-center max-w-full overflow-auto overscroll-contain ${
+            className={`game-board relative ${isCompactLandscape ? 'p-1' : 'p-2'} rounded-2xl border flex justify-center items-center max-w-full overflow-auto overscroll-contain ${
               darkMode
                 ? 'bg-slate-950/90 border-slate-800/80'
                 : 'bg-slate-100 border-slate-200/80'
@@ -1278,7 +1318,7 @@ export default function App() {
           {/* Thông báo Thắng (You Win) hoặc Thua (Game Over) */}
           {(status === 'WON' || status === 'LOST') && (
             <div
-              className={`${isCompactLandscape ? 'mt-1 px-2 py-1.5 rounded-xl' : 'mt-3 px-3.5 py-2.5 rounded-2xl'} border flex items-center justify-between gap-3 animate-tile-reveal ${
+              className={`game-result ${isCompactLandscape ? 'mt-1 px-2 py-1.5 rounded-xl' : 'mt-3 px-3.5 py-2.5 rounded-2xl'} border flex items-center justify-between gap-3 animate-tile-reveal ${
                 status === 'WON'
                   ? darkMode
                     ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
@@ -1318,7 +1358,7 @@ export default function App() {
 
         {/* Ghi chú thao tác gọn gàng */}
         <p
-          className={`${isCompactLandscape ? 'mt-1 text-[10px]' : 'mt-2 text-[11px]'} text-center ${
+          className={`game-hint ${isCompactLandscape ? 'mt-1 text-[10px]' : 'mt-2 text-[11px]'} text-center ${
             darkMode ? 'text-slate-400' : 'text-slate-500'
           }`}
         >
