@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
@@ -102,6 +102,15 @@ interface SavedGame {
 }
 
 const STORAGE_KEY = 'minesweeper-reborn:game:v1';
+const TIME_STORAGE_KEY = `${STORAGE_KEY}:seconds`;
+
+interface BoardActions {
+  startLongPress: (r: number, c: number, pointerType: string) => void;
+  cancelLongPress: () => void;
+  handleCellClick: (r: number, c: number) => void;
+  handleCellDoubleClick: (r: number, c: number) => void;
+  toggleFlag: (r: number, c: number) => void;
+}
 
 function readSavedGame(): SavedGame | null {
   if (typeof window === 'undefined') return null;
@@ -119,6 +128,8 @@ function readSavedGame(): SavedGame | null {
       board.length === config.rows &&
       board.every((row) => Array.isArray(row) && row.length === config.cols);
     const bestTimes = saved.bestTimes;
+    const storedSeconds = window.localStorage.getItem(TIME_STORAGE_KEY);
+    const seconds = storedSeconds === null ? saved.seconds : Number(storedSeconds);
 
     return {
       difficulty: boardIsValid ? key! : 'beginner',
@@ -127,7 +138,7 @@ function readSavedGame(): SavedGame | null {
         ? saved.status
         : 'IDLE',
       flagsCount: typeof saved.flagsCount === 'number' ? saved.flagsCount : 0,
-      seconds: typeof saved.seconds === 'number' ? Math.min(999, Math.max(0, saved.seconds)) : 0,
+      seconds: typeof seconds === 'number' && Number.isFinite(seconds) ? Math.min(999, Math.max(0, seconds)) : 0,
       soundEnabled: saved.soundEnabled !== false,
       touchFlagMode: saved.touchFlagMode === true,
       darkMode: saved.darkMode !== false,
@@ -209,11 +220,19 @@ export default function App() {
     width: typeof window !== 'undefined' ? window.innerWidth : 1280,
     height: typeof window !== 'undefined' ? window.innerHeight : 800,
   }));
+  const isLandscape = viewport.width > viewport.height;
+  const isCompactLandscape = isLandscape && viewport.height < 600;
+  const isTabletLayout = isLandscape && viewport.width >= 1000 && viewport.height >= 600;
+  const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null);
   const nativePortrait = Capacitor.isNativePlatform() && viewport.width <= viewport.height;
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const burstIdRef = useRef<number>(1);
   const boardContainerRef = useRef<HTMLDivElement | null>(null);
+  const stageSlotRef = useRef<HTMLDivElement | null>(null);
+  const boardActionsRef = useRef<BoardActions | null>(null);
+  const secondsRef = useRef(seconds);
+  secondsRef.current = seconds;
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
   const touchFlagModeRef = useRef(touchFlagMode);
@@ -252,13 +271,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const slot = stageSlotRef.current;
+    if (!isLandscape || !slot) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) {
+        setStageSize(previous => previous?.width === width && previous.height === height ? previous : { width, height });
+      }
+    });
+    observer.observe(slot);
+    return () => observer.disconnect();
+  }, [isLandscape, nativePortrait]);
+
+  useEffect(() => {
     try {
       const saved: SavedGame = {
         difficulty: difficulty.key,
         board,
         status,
         flagsCount,
-        seconds,
+        seconds: secondsRef.current,
         soundEnabled,
         touchFlagMode,
         darkMode,
@@ -268,7 +300,15 @@ export default function App() {
     } catch {
       // A storage quota or privacy setting should not interrupt a game.
     }
-  }, [difficulty, board, status, flagsCount, seconds, soundEnabled, touchFlagMode, darkMode, bestTimes]);
+  }, [difficulty, board, status, flagsCount, soundEnabled, touchFlagMode, darkMode, bestTimes]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TIME_STORAGE_KEY, String(seconds));
+    } catch {
+      // Storage may be unavailable in a browser.
+    }
+  }, [seconds]);
 
   useEffect(() => {
     const updateVisibility = () => setIsAppActive(document.visibilityState !== 'hidden');
@@ -316,12 +356,13 @@ export default function App() {
       label?: string,
       subLabel?: string
     ) => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const paddingOffset = 8; // p-2 của khung chứa lưới
       const centerX = paddingOffset + c * (cellSizePx + gapSizePx) + cellSizePx / 2;
       const centerY = paddingOffset + r * (cellSizePx + gapSizePx) + cellSizePx / 2;
 
-      const count =
-        variant === 'explosion' ? 22 : variant === 'win' ? 28 : variant === 'cascade' ? 16 : 9;
+      const count = Math.round((window.innerWidth >= 1000 ? 0.65 : 1) *
+        (variant === 'explosion' ? 22 : variant === 'win' ? 28 : variant === 'cascade' ? 16 : 9));
       const palette =
         variant === 'explosion'
           ? ['#ef4444', '#f97316', '#facc15', '#fb7185', '#ffffff']
@@ -573,10 +614,12 @@ export default function App() {
     cols: number
   ): { updatedBoard: CellData[][]; newlyRevealed: number } => {
     const queue: [number, number, number][] = [[startR, startC, 0]];
+    const queued = new Uint8Array(rows * cols);
+    queued[startR * cols + startC] = 1;
     let newlyRevealed = 0;
 
-    while (queue.length > 0) {
-      const [r, c, distance] = queue.shift()!;
+    for (let index = 0; index < queue.length; index++) {
+      const [r, c, distance] = queue[index];
       const cell = targetBoard[r][c];
 
       if (cell.isRevealed || cell.isFlagged || cell.isMine) continue;
@@ -594,7 +637,9 @@ export default function App() {
             const nc = c + dc;
             if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
               const neighbor = targetBoard[nr][nc];
-              if (!neighbor.isRevealed && !neighbor.isFlagged && !neighbor.isMine) {
+              const neighborIndex = nr * cols + nc;
+              if (!queued[neighborIndex] && !neighbor.isRevealed && !neighbor.isFlagged && !neighbor.isMine) {
+                queued[neighborIndex] = 1;
                 queue.push([nr, nc, distance + 1]);
               }
             }
@@ -607,8 +652,6 @@ export default function App() {
   };
 
   // Tính toán kích thước ô vuông (cellSize) và khoảng cách (gapPx) động theo màn hình
-  const isLandscape = viewport.width > viewport.height;
-  const isCompactLandscape = isLandscape && viewport.height < 600;
   const isFinished = status === 'WON' || status === 'LOST';
   const gapPx = isCompactLandscape
     ? difficulty.cols >= 30 ? 1 : 2
@@ -618,9 +661,9 @@ export default function App() {
     ? isFinished ? 248 : 224
     : isFinished ? 255 : 195;
 
-  const sidebarWidth = Math.min(260, Math.max(168, viewport.width * 0.24));
+  const sidebarWidth = isTabletLayout ? 280 : Math.min(260, Math.max(168, viewport.width * 0.24));
   const availableWidth = Math.max(1, isLandscape
-    ? viewport.width - sidebarWidth - 56
+    ? (stageSize?.width ?? viewport.width - sidebarWidth - (isTabletLayout ? 88 : 56)) - 18
     : viewport.width - reservedHorizontalPx);
   const availableHeight = Math.max(
     isCompactLandscape ? (isFinished ? 128 : 175) : 240,
@@ -630,12 +673,16 @@ export default function App() {
   const maxCellByWidth = Math.floor(
     (availableWidth - (difficulty.cols - 1) * gapPx) / difficulty.cols
   );
-  const boardHeight = isLandscape ? Math.max(1, viewport.height - 64) : availableHeight;
+  const boardHeight = isLandscape
+    ? Math.max(1, (stageSize?.height ?? viewport.height - (isTabletLayout ? 168 : 64)) - 18)
+    : availableHeight;
   const maxCellByHeight = Math.floor(
     (boardHeight - (difficulty.rows - 1) * gapPx) / difficulty.rows
   );
 
-  const maxIdealCell = difficulty.key === 'beginner' ? 42 : difficulty.key === 'intermediate' ? 32 : 28;
+  const maxIdealCell = isTabletLayout
+    ? difficulty.key === 'beginner' ? 64 : difficulty.key === 'intermediate' ? 48 : 40
+    : difficulty.key === 'beginner' ? 42 : difficulty.key === 'intermediate' ? 32 : 28;
   const minimumCellSize = isCompactLandscape && difficulty.rows >= 16
     ? isFinished ? 9 : 11
     : 16;
@@ -875,11 +922,11 @@ export default function App() {
   };
 
   const startLongPress = (r: number, c: number, pointerType: string) => {
+    longPressTriggeredRef.current = false;
     if (pointerType === 'mouse' || status === 'WON' || status === 'LOST') return;
     const cell = board[r][c];
     if (cell.isRevealed) return;
 
-    longPressTriggeredRef.current = false;
     setIsPressingCell(true);
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTriggeredRef.current = true;
@@ -900,6 +947,172 @@ export default function App() {
       : darkMode
       ? 'border-slate-800 shadow-black/50'
       : 'border-slate-200/90 shadow-slate-300/50';
+
+  boardActionsRef.current = { startLongPress, cancelLongPress, handleCellClick, handleCellDoubleClick, toggleFlag };
+  const boardGrid = useMemo(() => (
+    <div
+              className="grid relative z-10"
+              onFocus={(event) => {
+                const tile = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-cell]');
+                if (!tile) return;
+                const previous = event.currentTarget.querySelector<HTMLButtonElement>('button[data-cell][tabindex="0"]');
+                if (previous && previous !== tile) previous.tabIndex = -1;
+                tile.tabIndex = 0;
+              }}
+              onKeyDown={(event) => {
+                const tile = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-cell]');
+                if (!tile) return;
+                const r = Number(tile.dataset.row);
+                const c = Number(tile.dataset.col);
+                if (event.key.toLowerCase() === 'f' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                  event.preventDefault();
+                  if (!event.repeat) boardActionsRef.current?.toggleFlag(r, c);
+                  return;
+                }
+                const moves: Record<string, [number, number]> = {
+                  ArrowUp: [r - 1, c], ArrowDown: [r + 1, c],
+                  ArrowLeft: [r, c - 1], ArrowRight: [r, c + 1],
+                  Home: [r, 0], End: [r, difficulty.cols - 1],
+                };
+                const next = moves[event.key];
+                if (!next) return;
+                event.preventDefault();
+                const [nr, nc] = next;
+                if (nr < 0 || nr >= difficulty.rows || nc < 0 || nc >= difficulty.cols) return;
+                event.currentTarget.querySelector<HTMLButtonElement>(`button[data-row="${nr}"][data-col="${nc}"]`)?.focus();
+              }}
+              style={{
+                gap: `${gapPx}px`,
+                gridTemplateColumns: `repeat(${difficulty.cols}, ${cellSize}px)`,
+                gridTemplateRows: `repeat(${difficulty.rows}, ${cellSize}px)`,
+              }}
+            >
+              {board.map((row, rIdx) =>
+                row.map((cell, cIdx) => {
+                  const isUnrevealed = !cell.isRevealed;
+                  const numberColorClass =
+                    cell.neighborMines > 0
+                      ? darkMode
+                        ? MODERN_NUMBER_STYLES[cell.neighborMines]?.dark
+                        : MODERN_NUMBER_STYLES[cell.neighborMines]?.light
+                      : '';
+
+                  let tileClass = '';
+                  if (isUnrevealed) {
+                    if (cell.wrongFlag) {
+                      tileClass =
+                        'bg-rose-500/25 border-rose-500 text-rose-400 animate-mine-detonate';
+                    } else if (cell.isFlagged) {
+                      tileClass = darkMode
+                        ? 'bg-amber-500/20 border-amber-500/50 shadow-[0_2px_0_#78350f]'
+                        : 'bg-amber-50 border-amber-400 shadow-[0_2px_0_#d97706]';
+                    } else {
+                      tileClass = darkMode
+                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 shadow-[0_2px_0_#0f172a] hover:-translate-y-[0.5px] active:translate-y-[1px]'
+                        : 'bg-white hover:bg-slate-50 border-slate-300 shadow-[0_2px_0_#cbd5e1] hover:-translate-y-[0.5px] active:translate-y-[1px]';
+                    }
+                  } else {
+                    if (cell.exploded) {
+                      tileClass =
+                        'bg-rose-600 text-white border-amber-300 ring-2 ring-rose-400 shadow-lg shadow-rose-600/50 animate-mine-detonate z-10';
+                    } else if (cell.isMine) {
+                      tileClass = darkMode
+                        ? 'bg-rose-950/80 border-rose-700/70 animate-mine-detonate'
+                        : 'bg-rose-100 border-rose-300 animate-mine-detonate';
+                    } else {
+                      const revealAnim = cell.justRevealed
+                        ? 'animate-safe-glow'
+                        : 'animate-tile-reveal';
+                      tileClass = darkMode
+                        ? `bg-slate-900/75 border-slate-800/70 ${revealAnim}`
+                        : `bg-slate-200/70 border-slate-300/60 ${revealAnim}`;
+                    }
+                  }
+
+                  return (
+                    <button
+                      key={`${rIdx}-${cIdx}`}
+                      type="button"
+                      data-cell="true"
+                      data-row={rIdx}
+                      data-col={cIdx}
+                      tabIndex={rIdx === 0 && cIdx === 0 ? 0 : -1}
+                      onMouseDown={(e) => {
+                        if (
+                          e.button === 0 &&
+                          status !== 'WON' &&
+                          status !== 'LOST' &&
+                          !cell.isRevealed &&
+                          !cell.isFlagged
+                        ) {
+                          setIsPressingCell(true);
+                        }
+                      }}
+                      onPointerDown={(event) => boardActionsRef.current?.startLongPress(rIdx, cIdx, event.pointerType)}
+                      onPointerUp={() => boardActionsRef.current?.cancelLongPress()}
+                      onPointerCancel={() => {
+                        boardActionsRef.current?.cancelLongPress();
+                        longPressTriggeredRef.current = false;
+                      }}
+                      onPointerLeave={() => boardActionsRef.current?.cancelLongPress()}
+                      onClick={() => {
+                        if (longPressTriggeredRef.current) {
+                          longPressTriggeredRef.current = false;
+                          return;
+                        }
+                        boardActionsRef.current?.handleCellClick(rIdx, cIdx);
+                      }}
+                      onDoubleClick={() => boardActionsRef.current?.handleCellDoubleClick(rIdx, cIdx)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        if (longPressTriggeredRef.current) return;
+                        if (longPressTimerRef.current !== null) {
+                          boardActionsRef.current?.cancelLongPress();
+                          longPressTriggeredRef.current = true;
+                        }
+                        boardActionsRef.current?.toggleFlag(rIdx, cIdx);
+                      }}
+                      style={{
+                        width: `${cellSize}px`,
+                        height: `${cellSize}px`,
+                        borderRadius: `${cellBorderRadius}px`,
+                        fontSize: `${cellFontSize}px`,
+                        ...(cell.isRevealed && cell.revealDelayMs
+                          ? { animationDelay: `${cell.revealDelayMs}ms` }
+                          : {}),
+                      }}
+                      className={`border flex items-center justify-center p-0 font-mono-tabular font-extrabold leading-none transition-[background-color,border-color,transform] duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${tileClass} ${
+                        isUnrevealed && status !== 'WON' && status !== 'LOST'
+                          ? 'cursor-pointer'
+                          : 'cursor-default'
+                      }`}
+                      aria-label={`Ô hàng ${rIdx + 1} cột ${cIdx + 1}, ${cell.isFlagged ? 'đã cắm cờ' : !cell.isRevealed ? 'chưa mở' : cell.isMine ? 'mìn' : cell.neighborMines ? `${cell.neighborMines} mìn bên cạnh` : 'trống'}`}
+                    >
+                      {cell.wrongFlag ? (
+                        <span style={{ fontSize: `${iconFontSize}px` }} className="leading-none" title="Cắm cờ sai">
+                          ❌
+                        </span>
+                      ) : cell.isFlagged ? (
+                        <span style={{ fontSize: `${iconFontSize}px` }} className="leading-none animate-flag-drop">
+                          🚩
+                        </span>
+                      ) : cell.isRevealed ? (
+                        cell.isMine ? (
+                          <span style={{ fontSize: `${iconFontSize}px` }} className="leading-none">
+                            {cell.exploded ? '💥' : '💣'}
+                          </span>
+                        ) : cell.neighborMines > 0 ? (
+                          <span className={numberColorClass}>
+                            {cell.neighborMines}
+                          </span>
+                        ) : null
+                      ) : null}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+  ), [board, status, darkMode, cellSize, gapPx, cellBorderRadius, cellFontSize, iconFontSize]);
 
   if (nativePortrait) {
     return (
@@ -922,7 +1135,7 @@ export default function App() {
       }`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div className={`game-layout w-full max-w-full flex flex-col items-center ${isLandscape ? 'landscape-layout' : ''}`}>
+      <div className={`game-layout w-full max-w-full flex flex-col items-center ${isLandscape ? 'landscape-layout' : ''} ${isTabletLayout ? 'tablet-layout' : ''}`}>
         {/* Thanh điều khiển tinh gọn phía trên bàn cờ */}
         <div className={`game-toolbar w-full flex flex-wrap items-center justify-between ${isCompactLandscape ? 'gap-1 mb-1' : 'gap-2 mb-2.5'}`}>
           <div className="landscape-brand">
@@ -1114,6 +1327,17 @@ export default function App() {
           </div>
 
           {/* Lưới mìn kèm lớp phủ hiệu ứng hạt & vòng sóng xung kích */}
+          <div className="board-stage">
+          {isTabletLayout && (
+            <div className="stage-heading">
+              <div>
+                <span className="stage-eyebrow">BÀN CỜ</span>
+                <strong>{difficulty.label.split(' (')[0]}</strong>
+              </div>
+              <span className="stage-status">{status === 'IDLE' ? 'Sẵn sàng' : status === 'PLAYING' ? 'Đang chơi' : status === 'WON' ? 'Đã thắng' : 'Kết thúc'}</span>
+            </div>
+          )}
+          <div className="stage-board-slot" ref={stageSlotRef}>
           <div
             ref={boardContainerRef}
             className={`game-board relative ${isCompactLandscape ? 'p-1' : 'p-2'} rounded-2xl border flex justify-center items-center max-w-full overflow-auto overscroll-contain ${
@@ -1128,130 +1352,7 @@ export default function App() {
               <div className="pointer-events-none absolute inset-0 bg-rose-500/20 z-20 animate-pulse" />
             )}
 
-            <div
-              className="grid relative z-10"
-              style={{
-                gap: `${gapPx}px`,
-                gridTemplateColumns: `repeat(${difficulty.cols}, ${cellSize}px)`,
-                gridTemplateRows: `repeat(${difficulty.rows}, ${cellSize}px)`,
-              }}
-            >
-              {board.map((row, rIdx) =>
-                row.map((cell, cIdx) => {
-                  const isUnrevealed = !cell.isRevealed;
-                  const numberColorClass =
-                    cell.neighborMines > 0
-                      ? darkMode
-                        ? MODERN_NUMBER_STYLES[cell.neighborMines]?.dark
-                        : MODERN_NUMBER_STYLES[cell.neighborMines]?.light
-                      : '';
-
-                  let tileClass = '';
-                  if (isUnrevealed) {
-                    if (cell.wrongFlag) {
-                      tileClass =
-                        'bg-rose-500/25 border-rose-500 text-rose-400 animate-mine-detonate';
-                    } else if (cell.isFlagged) {
-                      tileClass = darkMode
-                        ? 'bg-amber-500/20 border-amber-500/50 shadow-[0_2px_0_#78350f]'
-                        : 'bg-amber-50 border-amber-400 shadow-[0_2px_0_#d97706]';
-                    } else {
-                      tileClass = darkMode
-                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 shadow-[0_2px_0_#0f172a] hover:-translate-y-[0.5px] active:translate-y-[1px]'
-                        : 'bg-white hover:bg-slate-50 border-slate-300 shadow-[0_2px_0_#cbd5e1] hover:-translate-y-[0.5px] active:translate-y-[1px]';
-                    }
-                  } else {
-                    if (cell.exploded) {
-                      tileClass =
-                        'bg-rose-600 text-white border-amber-300 ring-2 ring-rose-400 shadow-lg shadow-rose-600/50 animate-mine-detonate z-10';
-                    } else if (cell.isMine) {
-                      tileClass = darkMode
-                        ? 'bg-rose-950/80 border-rose-700/70 animate-mine-detonate'
-                        : 'bg-rose-100 border-rose-300 animate-mine-detonate';
-                    } else {
-                      const revealAnim = cell.justRevealed
-                        ? 'animate-safe-glow'
-                        : 'animate-tile-reveal';
-                      tileClass = darkMode
-                        ? `bg-slate-900/75 border-slate-800/70 ${revealAnim}`
-                        : `bg-slate-200/70 border-slate-300/60 ${revealAnim}`;
-                    }
-                  }
-
-                  return (
-                    <button
-                      key={`${rIdx}-${cIdx}`}
-                      type="button"
-                      onMouseDown={(e) => {
-                        if (
-                          e.button === 0 &&
-                          status !== 'WON' &&
-                          status !== 'LOST' &&
-                          !cell.isRevealed &&
-                          !cell.isFlagged
-                        ) {
-                          setIsPressingCell(true);
-                        }
-                      }}
-                      onPointerDown={(event) => startLongPress(rIdx, cIdx, event.pointerType)}
-                      onPointerUp={cancelLongPress}
-                      onPointerCancel={() => {
-                        cancelLongPress();
-                        longPressTriggeredRef.current = false;
-                      }}
-                      onPointerLeave={cancelLongPress}
-                      onClick={() => {
-                        if (longPressTriggeredRef.current) {
-                          longPressTriggeredRef.current = false;
-                          return;
-                        }
-                        handleCellClick(rIdx, cIdx);
-                      }}
-                      onDoubleClick={() => handleCellDoubleClick(rIdx, cIdx)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        toggleFlag(rIdx, cIdx);
-                      }}
-                      style={{
-                        width: `${cellSize}px`,
-                        height: `${cellSize}px`,
-                        borderRadius: `${cellBorderRadius}px`,
-                        fontSize: `${cellFontSize}px`,
-                        ...(cell.isRevealed && cell.revealDelayMs
-                          ? { animationDelay: `${cell.revealDelayMs}ms` }
-                          : {}),
-                      }}
-                      className={`border flex items-center justify-center p-0 font-mono-tabular font-extrabold leading-none transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${tileClass} ${
-                        isUnrevealed && status !== 'WON' && status !== 'LOST'
-                          ? 'cursor-pointer'
-                          : 'cursor-default'
-                      }`}
-                      aria-label={`Ô hàng ${rIdx + 1} cột ${cIdx + 1}`}
-                    >
-                      {cell.wrongFlag ? (
-                        <span style={{ fontSize: `${iconFontSize}px` }} className="leading-none" title="Cắm cờ sai">
-                          ❌
-                        </span>
-                      ) : cell.isFlagged ? (
-                        <span style={{ fontSize: `${iconFontSize}px` }} className="leading-none animate-flag-drop">
-                          🚩
-                        </span>
-                      ) : cell.isRevealed ? (
-                        cell.isMine ? (
-                          <span style={{ fontSize: `${iconFontSize}px` }} className="leading-none">
-                            {cell.exploded ? '💥' : '💣'}
-                          </span>
-                        ) : cell.neighborMines > 0 ? (
-                          <span className={numberColorClass}>
-                            {cell.neighborMines}
-                          </span>
-                        ) : null
-                      ) : null}
-                    </button>
-                  );
-                })
-              )}
-            </div>
+            {boardGrid}
 
             {/* Lớp phủ hiệu ứng đặc sắc khi Bấm đúng (Sóng xanh + Tia sáng + Nhãn Combo) & Bấm sai (Vụ nổ + Sóng chấn động) */}
             <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
@@ -1314,6 +1415,14 @@ export default function App() {
               ))}
             </div>
           </div>
+          </div>
+          {isTabletLayout && (
+            <div className="stage-footer">
+              <span>{difficulty.rows} hàng · {difficulty.cols} cột · {difficulty.rows * difficulty.cols} ô</span>
+              <span>{Math.round(boardZoom * 100)}%</span>
+            </div>
+          )}
+          </div>
 
           {/* Thông báo Thắng (You Win) hoặc Thua (Game Over) */}
           {(status === 'WON' || status === 'LOST') && (
@@ -1357,13 +1466,15 @@ export default function App() {
         </div>
 
         {/* Ghi chú thao tác gọn gàng */}
-        <p
+        <div
           className={`game-hint ${isCompactLandscape ? 'mt-1 text-[10px]' : 'mt-2 text-[11px]'} text-center ${
             darkMode ? 'text-slate-400' : 'text-slate-500'
           }`}
         >
-          Chạm/nhấp: Mở ô &nbsp;·&nbsp; Nhấn giữ hoặc bật Cắm cờ: Đánh dấu &nbsp;·&nbsp; Lượt đầu an toàn
-        </p>
+          {isTabletLayout ? (
+            <><strong>Cách chơi</strong><span>Chạm hoặc dùng bút để mở ô.</span><span>Nhấn giữ, nhấp chuột phải hoặc bật Cắm cờ để đánh dấu.</span><span>Bàn phím dùng phím mũi tên để di chuyển, Enter để mở và F để cắm cờ.</span></>
+          ) : 'Chạm/nhấp: Mở ô · Nhấn giữ hoặc bật Cắm cờ: Đánh dấu · Lượt đầu an toàn'}
+        </div>
       </div>
     </div>
   );

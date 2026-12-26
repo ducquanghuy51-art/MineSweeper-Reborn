@@ -38,6 +38,8 @@
   display: none;
 }
 
+.board-stage, .stage-board-slot { display: contents; }
+
 .rotate-screen {
   min-height: 100dvh;
   display: flex;
@@ -182,7 +184,7 @@
   grid-column: 1;
 }
 
-.landscape-layout .game-stats > div:last-child { justify-content: flex-start; }
+.landscape-layout .game-stats > div:last-child { justify-content: flex-end; flex-direction: row-reverse; }
 .landscape-layout .game-stats > div:last-child > div:first-child { text-align: left; }
 .landscape-layout .game-stats > div > div[class*='w-8'] { width: 24px; height: 24px; border-radius: 7px; flex: none; }
 .landscape-layout .game-stats > button { grid-column: 2; grid-row: 1 / 3; align-self: center; }
@@ -199,10 +201,6 @@
 .landscape-layout .game-hint { grid-row: 7; color: #a6b8ce; text-align: left; line-height: 1.4; }
 
 .landscape-layout .game-board {
-  grid-column: 2;
-  grid-row: 1 / 9;
-  align-self: center;
-  justify-self: center;
   display: block;
   width: max-content;
   max-width: calc(100% - 16px);
@@ -212,6 +210,31 @@
   box-shadow: 0 16px 40px #0003, inset 0 1px #ffffff0b;
 }
 
+.landscape-layout .board-stage {
+  grid-column: 2;
+  grid-row: 1 / 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.landscape-layout .stage-board-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.landscape-layout .stage-board-slot .game-board { max-width: 100%; max-height: 100%; }
+
 .landscape-layout .game-board > .grid { width: max-content; margin: auto; }
 .landscape-layout .game-board button { border-radius: min(6px, 22%); }
 .light-game .landscape-layout::before { background: linear-gradient(155deg, #fff, #e5edf5); border-color: #cbd5e1; }
@@ -219,6 +242,85 @@
 .light-game .landscape-brand { color: #17263a; }
 .light-game .landscape-brand small, .light-game .landscape-zoom, .light-game .game-hint { color: #426078; }
 .light-game .landscape-zoom button { background: #fff; color: #24374d; border-color: #cbd5e1; }
+
+.tablet-layout { --panel-width: 280px; column-gap: 20px; row-gap: 10px; }
+.tablet-layout .landscape-brand { margin-top: 20px; gap: 12px; }
+.tablet-layout .brand-mark { width: 44px; height: 44px; border-radius: 13px; }
+.tablet-layout .landscape-brand strong { font-size: 21px; }
+.tablet-layout .landscape-brand small { font-size: 10px; }
+.tablet-layout .landscape-brand,
+.tablet-layout .difficulty-picker,
+.tablet-layout .game-stats,
+.tablet-layout .game-actions,
+.tablet-layout .landscape-zoom,
+.tablet-layout .game-result,
+.tablet-layout .game-hint { margin-left: 16px; margin-right: 16px; }
+.tablet-layout .difficulty-picker { padding: 5px; gap: 3px; }
+.tablet-layout .difficulty-picker button { min-height: 48px; padding: 8px 12px; font-size: 14px; }
+.tablet-layout .game-stats { padding: 12px; gap: 10px 5px; }
+.tablet-layout .game-stats > div > div[class*='w-8'] { width: 32px; height: 32px; }
+.tablet-layout .game-stats .font-mono-tabular { font-size: 20px; }
+.tablet-layout .game-actions button { min-height: 48px; }
+.tablet-layout .landscape-zoom button { min-width: 40px; height: 40px; }
+.tablet-layout .game-hint {
+  grid-row: 7 / 9;
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  margin-bottom: 16px;
+  border: 1px solid #304158;
+  border-radius: 12px;
+  background: #142135;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.tablet-layout .game-hint strong { color: #67e8f9; font-size: 14px; }
+.tablet-layout .board-stage { justify-content: space-between; padding: 16px 20px; }
+.tablet-layout .stage-board-slot { flex: 1 1 0; height: 0; padding: 12px 0; }
+.tablet-layout .game-board { flex: 0 1 auto; min-height: 0; }
+.stage-heading, .stage-footer {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  color: #b1c2d6;
+}
+.stage-heading { padding: 0 2px 10px; border-bottom: 1px solid #29394e; }
+.stage-heading > div { display: flex; flex-direction: column; gap: 2px; }
+.stage-eyebrow { color: #67e8f9; font-size: 10px; font-weight: 800; letter-spacing: 0.15em; }
+.stage-heading strong { color: #e2e8f0; font-size: 20px; letter-spacing: -0.03em; }
+.stage-status { padding: 5px 10px; border: 1px solid #315369; border-radius: 20px; background: #153448; color: #9de9f4; font-size: 12px; font-weight: 700; }
+.stage-footer { padding-top: 9px; border-top: 1px solid #29394e; font-size: 12px; font-variant-numeric: tabular-nums; }
+.light-game .tablet-layout .game-hint { background: #fff; border-color: #cbd5e1; }
+.light-game .tablet-layout .game-hint strong, .light-game .stage-eyebrow { color: #0e7490; }
+.light-game .stage-heading, .light-game .stage-footer { border-color: #cbd5e1; color: #426078; }
+.light-game .stage-heading strong { color: #17263a; }
+.light-game .stage-status { background: #e0f2fe; border-color: #a5d8e6; color: #155e75; }
+
+.tablet-layout .game-board .animate-safe-glow,
+.tablet-layout .game-board .animate-tile-reveal {
+  animation-name: tilePopIn;
+  animation-duration: 0.18s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tablet-layout .game-board button:hover {
+    outline: 2px solid #67e8f9;
+    outline-offset: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell *, .app-shell *::before, .app-shell *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .app-shell .animate-particle, .app-shell .animate-shockwave { display: none; }
+}
 
 @media (max-height: 380px) and (orientation: landscape) {
   .landscape-layout { row-gap: 3px; }

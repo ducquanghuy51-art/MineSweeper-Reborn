@@ -12,6 +12,8 @@ Game Dò Mìn React + TypeScript được đóng gói thành ứng dụng Androi
 - Chạy offline: giao diện, âm thanh và icon được đóng gói cùng ứng dụng; APK không yêu cầu quyền Internet.
 - Android khóa hướng ngang và hỗ trợ xoay ngang 180 độ. Nếu thiết bị không cho khóa hướng, ứng dụng yêu cầu xoay ngang trước khi chơi.
 - Bố cục ngang đặt điều khiển bên trái và bàn cờ bên phải. Dùng nút thu phóng để phóng to tối đa 200%, sau đó kéo bàn cờ để xem các ô ngoài vùng hiển thị. Chạm vào tỷ lệ để trở về 100%.
+- Trên máy tính bảng như Galaxy Tab S10 FE, giao diện mở rộng vùng bàn cờ và đo vùng hiển thị thực tế sau khi tính thanh hệ thống. Có thể chạm bằng S Pen, dùng chuột phải để cắm cờ hoặc dùng bàn phím với phím mũi tên, Enter và F.
+- Bàn cờ được giữ nguyên khi đồng hồ cập nhật. Chế độ giảm chuyển động của hệ thống cũng được áp dụng cho hiệu ứng.
 - Giao diện tính vùng an toàn quanh tai thỏ và thanh điều hướng.
 
 ## Chạy bản web
