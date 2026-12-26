@@ -594,12 +594,21 @@ export default function App() {
   };
 
   // Tính toán kích thước ô vuông (cellSize) và khoảng cách (gapPx) động theo màn hình
-  const gapPx = difficulty.cols >= 30 ? 3 : difficulty.cols >= 16 ? 4 : 6;
-  const reservedHorizontalPx = 64;
-  const reservedVerticalPx = status === 'WON' || status === 'LOST' ? 255 : 195;
+  const isCompactLandscape = viewport.width > viewport.height && viewport.height < 600;
+  const isFinished = status === 'WON' || status === 'LOST';
+  const gapPx = isCompactLandscape
+    ? difficulty.cols >= 30 ? 1 : 2
+    : difficulty.cols >= 30 ? 3 : difficulty.cols >= 16 ? 4 : 6;
+  const reservedHorizontalPx = isCompactLandscape ? 48 : 64;
+  const reservedVerticalPx = isCompactLandscape
+    ? isFinished ? 248 : 224
+    : isFinished ? 255 : 195;
 
   const availableWidth = Math.max(260, viewport.width - reservedHorizontalPx);
-  const availableHeight = Math.max(240, viewport.height - reservedVerticalPx);
+  const availableHeight = Math.max(
+    isCompactLandscape ? (isFinished ? 128 : 175) : 240,
+    viewport.height - reservedVerticalPx
+  );
 
   const maxCellByWidth = Math.floor(
     (availableWidth - (difficulty.cols - 1) * gapPx) / difficulty.cols
@@ -609,9 +618,13 @@ export default function App() {
   );
 
   const maxIdealCell = difficulty.key === 'beginner' ? 42 : difficulty.key === 'intermediate' ? 32 : 28;
-  const cellSize = Math.max(16, Math.min(maxIdealCell, maxCellByWidth, maxCellByHeight));
-  const cellFontSize = Math.max(11, Math.round(cellSize * 0.45));
-  const iconFontSize = Math.max(11, Math.round(cellSize * 0.44));
+  const minimumCellSize = isCompactLandscape && difficulty.rows >= 16
+    ? isFinished ? 9 : 11
+    : 16;
+  const cellSize = Math.max(minimumCellSize, Math.min(maxIdealCell, maxCellByWidth, maxCellByHeight));
+  const compactFontFloor = isCompactLandscape && isFinished ? 9 : 11;
+  const cellFontSize = Math.max(compactFontFloor, Math.round(cellSize * 0.45));
+  const iconFontSize = Math.max(compactFontFloor, Math.round(cellSize * 0.44));
   const cellBorderRadius = cellSize >= 32 ? 10 : cellSize >= 24 ? 7 : 5;
 
   const evaluateBoardState = (
@@ -871,7 +884,9 @@ export default function App() {
 
   return (
     <div
-      className={`app-shell min-h-[100dvh] w-screen overflow-x-hidden overflow-y-auto flex flex-col items-center justify-start sm:justify-center px-2 py-3 sm:p-4 transition-colors duration-200 select-none ${
+      className={`app-shell min-h-[100dvh] w-screen overflow-x-hidden overflow-y-auto flex flex-col items-center ${
+        isCompactLandscape || viewport.width < 640 ? 'justify-start' : 'justify-center'
+      } px-2 py-3 sm:p-4 transition-colors duration-200 select-none ${
         darkMode
           ? 'bg-[#0b1120] text-slate-100'
           : 'bg-[#f1f5f9] text-slate-900'
@@ -880,7 +895,7 @@ export default function App() {
     >
       <div className="w-full max-w-full flex flex-col items-center">
         {/* Thanh điều khiển tinh gọn phía trên bàn cờ */}
-        <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div className={`w-full flex flex-wrap items-center justify-between ${isCompactLandscape ? 'gap-1 mb-1' : 'gap-2 mb-2.5'}`}>
           {/* Chọn mức độ */}
           <div
             className={`flex items-center gap-1 p-1 rounded-xl border ${
@@ -974,13 +989,13 @@ export default function App() {
 
         {/* Khung chính của trò chơi */}
         <div
-          className={`rounded-3xl p-3 sm:p-4 border shadow-2xl transition-all duration-200 ${
+          className={`${isCompactLandscape ? 'rounded-2xl p-2' : 'rounded-3xl p-3 sm:p-4'} border shadow-2xl transition-all duration-200 ${
             darkMode ? 'bg-slate-900/95' : 'bg-white'
           } ${auraBorderClass} ${status === 'LOST' ? 'animate-board-shake' : ''}`}
         >
           {/* Thanh thông tin trên cùng: Số mìn còn lại — Nút mặt cười ở giữa — Bộ đếm thời gian */}
           <div
-            className={`flex items-center justify-between gap-3 px-3.5 py-2 rounded-2xl mb-3 border ${
+            className={`flex items-center justify-between gap-3 ${isCompactLandscape ? 'px-2 py-1 mb-1.5 rounded-xl' : 'px-3.5 py-2 rounded-2xl mb-3'} border ${
               darkMode
                 ? 'bg-slate-950/80 border-slate-800/80'
                 : 'bg-slate-100/90 border-slate-200/80'
@@ -1015,7 +1030,7 @@ export default function App() {
             <button
               onClick={() => resetGame()}
               title="Chơi lại ván mới"
-              className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl border transition-transform duration-150 hover:-translate-y-0.5 active:scale-90 cursor-pointer ${
+              className={`${isCompactLandscape ? 'w-8 h-8 text-lg' : 'w-10 h-10 text-xl'} rounded-xl flex items-center justify-center border transition-transform duration-150 hover:-translate-y-0.5 active:scale-90 cursor-pointer ${
                 status === 'WON'
                   ? 'bg-emerald-500/20 border-emerald-500/40'
                   : status === 'LOST'
@@ -1061,7 +1076,7 @@ export default function App() {
           {/* Lưới mìn kèm lớp phủ hiệu ứng hạt & vòng sóng xung kích */}
           <div
             ref={boardContainerRef}
-            className={`relative p-2 rounded-2xl border flex justify-center items-center max-w-full overflow-auto overscroll-contain ${
+            className={`relative ${isCompactLandscape ? 'p-1' : 'p-2'} rounded-2xl border flex justify-center items-center max-w-full overflow-auto overscroll-contain ${
               darkMode
                 ? 'bg-slate-950/90 border-slate-800/80'
                 : 'bg-slate-100 border-slate-200/80'
@@ -1263,7 +1278,7 @@ export default function App() {
           {/* Thông báo Thắng (You Win) hoặc Thua (Game Over) */}
           {(status === 'WON' || status === 'LOST') && (
             <div
-              className={`mt-3 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 animate-tile-reveal ${
+              className={`${isCompactLandscape ? 'mt-1 px-2 py-1.5 rounded-xl' : 'mt-3 px-3.5 py-2.5 rounded-2xl'} border flex items-center justify-between gap-3 animate-tile-reveal ${
                 status === 'WON'
                   ? darkMode
                     ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
@@ -1303,7 +1318,7 @@ export default function App() {
 
         {/* Ghi chú thao tác gọn gàng */}
         <p
-          className={`mt-2 text-[11px] text-center ${
+          className={`${isCompactLandscape ? 'mt-1 text-[10px]' : 'mt-2 text-[11px]'} text-center ${
             darkMode ? 'text-slate-400' : 'text-slate-500'
           }`}
         >

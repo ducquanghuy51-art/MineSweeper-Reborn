@@ -21,10 +21,11 @@
 }
 
 .app-shell {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-top: max(1rem, env(safe-area-inset-top));
   padding-right: max(0.5rem, env(safe-area-inset-right));
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
   padding-left: max(0.5rem, env(safe-area-inset-left));
+  overscroll-behavior-y: contain;
 }
 
 .app-shell button {
