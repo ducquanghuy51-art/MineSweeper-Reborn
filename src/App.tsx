@@ -17,6 +17,10 @@ import {
   Moon,
   Sparkles,
   Smartphone,
+  Scan,
+  BookOpen,
+  ShieldCheck,
+  ChevronDown,
 } from 'lucide-react';
 
 type DifficultyKey = 'beginner' | 'intermediate' | 'expert';
@@ -204,7 +208,6 @@ export default function App() {
   const [status, setStatus] = useState<GameStatus>(() => savedGame?.status ?? 'IDLE');
   const [flagsCount, setFlagsCount] = useState<number>(() => savedGame?.flagsCount ?? 0);
   const [seconds, setSeconds] = useState<number>(() => savedGame?.seconds ?? 0);
-  const [isPressingCell, setIsPressingCell] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => savedGame?.soundEnabled ?? true);
   const [touchFlagMode, setTouchFlagMode] = useState<boolean>(() => savedGame?.touchFlagMode ?? false);
   const [darkMode, setDarkMode] = useState<boolean>(() => savedGame?.darkMode ?? true);
@@ -526,12 +529,6 @@ export default function App() {
     return () => clearInterval(interval);
   }, [status, isAppActive, nativePortrait]);
 
-  useEffect(() => {
-    const handleMouseUp = () => setIsPressingCell(false);
-    window.addEventListener('mouseup', handleMouseUp);
-    return () => window.removeEventListener('mouseup', handleMouseUp);
-  }, []);
-
   const resetGame = useCallback(
     (customDiff?: DifficultyConfig) => {
       const targetDiff = customDiff || difficulty;
@@ -542,7 +539,6 @@ export default function App() {
       setStreak(0);
       setBursts([]);
       setBoardFlash('none');
-      setIsPressingCell(false);
       longPressTriggeredRef.current = false;
       if (longPressTimerRef.current !== null) {
         window.clearTimeout(longPressTimerRef.current);
@@ -906,19 +902,11 @@ export default function App() {
 
   const remainingMines = difficulty.mines - flagsCount;
 
-  const getFaceEmoji = () => {
-    if (status === 'LOST') return '😵';
-    if (status === 'WON') return '😎';
-    if (isPressingCell) return '😮';
-    return '🙂';
-  };
-
   const cancelLongPress = () => {
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
-    setIsPressingCell(false);
   };
 
   const startLongPress = (r: number, c: number, pointerType: string) => {
@@ -927,11 +915,9 @@ export default function App() {
     const cell = board[r][c];
     if (cell.isRevealed) return;
 
-    setIsPressingCell(true);
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTriggeredRef.current = true;
       longPressTimerRef.current = null;
-      setIsPressingCell(false);
       toggleFlag(r, c);
     }, 480);
   };
@@ -1037,17 +1023,6 @@ export default function App() {
                       data-row={rIdx}
                       data-col={cIdx}
                       tabIndex={rIdx === 0 && cIdx === 0 ? 0 : -1}
-                      onMouseDown={(e) => {
-                        if (
-                          e.button === 0 &&
-                          status !== 'WON' &&
-                          status !== 'LOST' &&
-                          !cell.isRevealed &&
-                          !cell.isFlagged
-                        ) {
-                          setIsPressingCell(true);
-                        }
-                      }}
                       onPointerDown={(event) => boardActionsRef.current?.startLongPress(rIdx, cIdx, event.pointerType)}
                       onPointerUp={() => boardActionsRef.current?.cancelLongPress()}
                       onPointerCancel={() => {
@@ -1232,12 +1207,14 @@ export default function App() {
               {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
-          <div className="landscape-zoom" aria-label="Thu phóng bàn cờ">
-            <span>Thu phóng</span>
-            <button aria-label="Thu nhỏ bàn cờ" disabled={boardZoom <= 1} onClick={() => setBoardZoom(z => Math.max(1, z - 0.5))}><Minus size={16} /></button>
-            <button className="zoom-value" title="Vừa màn hình" onClick={() => setBoardZoom(1)}>{Math.round(boardZoom * 100)}%</button>
-            <button aria-label="Phóng to bàn cờ" disabled={boardZoom >= 2} onClick={() => setBoardZoom(z => Math.min(2, z + 0.5))}><Plus size={16} /></button>
-          </div>
+          <section className="landscape-zoom" aria-label="Thu phóng bàn cờ">
+            <div className="zoom-heading"><span><Scan size={15} />Thu phóng</span><strong>{Math.round(boardZoom * 100)}%</strong></div>
+            <div className="zoom-controls">
+              <button aria-label="Thu nhỏ bàn cờ" disabled={boardZoom <= 1} onClick={() => setBoardZoom(z => Math.max(1, z - 0.5))}><Minus size={16} /></button>
+              <button className="zoom-fit" title="Đưa bàn cờ về kích thước vừa màn hình" onClick={() => setBoardZoom(1)}><Scan size={14} />Vừa màn hình</button>
+              <button aria-label="Phóng to bàn cờ" disabled={boardZoom >= 2} onClick={() => setBoardZoom(z => Math.min(2, z + 0.5))}><Plus size={16} /></button>
+            </div>
+          </section>
         </div>
 
         {/* Khung chính của trò chơi */}
@@ -1246,85 +1223,28 @@ export default function App() {
             darkMode ? 'bg-slate-900/95' : 'bg-white'
           } ${auraBorderClass} ${status === 'LOST' ? 'animate-board-shake' : ''}`}
         >
-          {/* Thanh thông tin trên cùng: Số mìn còn lại — Nút mặt cười ở giữa — Bộ đếm thời gian */}
-          <div
-            className={`game-stats flex items-center justify-between gap-3 ${isCompactLandscape ? 'px-2 py-1 mb-1.5 rounded-xl' : 'px-3.5 py-2 rounded-2xl mb-3'} border ${
-              darkMode
-                ? 'bg-slate-950/80 border-slate-800/80'
-                : 'bg-slate-100/90 border-slate-200/80'
-            }`}
-          >
-            {/* Số mìn còn lại */}
-            <div className="flex items-center gap-2 min-w-[90px]">
-              <div
-                className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                  darkMode
-                    ? 'bg-rose-500/15 text-rose-400'
-                    : 'bg-rose-100 text-rose-600'
-                }`}
-              >
-                <Bomb className="w-4 h-4" />
+          <section className="game-stats" aria-label="Trạng thái ván chơi">
+            <div className="stats-heading">
+              <strong>Ván hiện tại</strong>
+              <button className="restart-button" onClick={() => resetGame()} aria-label="Chơi lại ván mới" title="Chơi lại ván mới">
+                <RotateCcw size={15} /><span>Chơi lại</span>
+              </button>
+            </div>
+            <div className="stats-metrics">
+              <div className="stat-tile stat-mines">
+                <span className="stat-label">Mìn còn lại</span>
+                <div className="stat-reading"><strong>{formatCounter(remainingMines)}</strong><Bomb size={17} /></div>
               </div>
-              <div>
-                <div
-                  className={`text-[10px] font-medium leading-tight ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  Mìn còn lại
-                </div>
-                <div className="font-mono-tabular text-lg font-extrabold tracking-tight leading-none mt-0.5">
-                  {formatCounter(remainingMines)}
-                </div>
+              <div className="stat-tile stat-time">
+                <span className="stat-label">Thời gian</span>
+                <div className="stat-reading"><strong>{formatCounter(seconds)}<small>s</small></strong><Clock size={17} /></div>
               </div>
             </div>
-
-            {/* Nút chơi lại hình mặt cười ở giữa */}
-            <button
-              onClick={() => resetGame()}
-              title="Chơi lại ván mới"
-              className={`${isCompactLandscape ? 'w-8 h-8 text-lg' : 'w-10 h-10 text-xl'} rounded-xl flex items-center justify-center border transition-transform duration-150 hover:-translate-y-0.5 active:scale-90 cursor-pointer ${
-                status === 'WON'
-                  ? 'bg-emerald-500/20 border-emerald-500/40'
-                  : status === 'LOST'
-                  ? 'bg-rose-500/20 border-rose-500/40'
-                  : darkMode
-                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 shadow-md'
-                  : 'bg-white hover:bg-slate-50 border-slate-200 shadow-sm'
-              }`}
-            >
-              <span>{getFaceEmoji()}</span>
-            </button>
-
-            {/* Bộ đếm thời gian chạy bằng giây */}
-            <div className="flex items-center justify-end gap-2 min-w-[90px]">
-              <div className="text-right">
-                <div
-                  className={`text-[10px] font-medium leading-tight ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  Thời gian
-                </div>
-                <div className="font-mono-tabular text-lg font-extrabold tracking-tight leading-none mt-0.5">
-                  {formatCounter(seconds)}
-                  <span className="text-[11px] font-semibold opacity-60 ml-0.5">s</span>
-                </div>
-                <div className="mt-0.5 text-[9px] leading-none text-right opacity-70">
-                  Kỷ lục {bestTimes[difficulty.key] === null ? '—' : `${bestTimes[difficulty.key]}s`}
-                </div>
-              </div>
-              <div
-                className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                  darkMode
-                    ? 'bg-sky-500/15 text-sky-400'
-                    : 'bg-sky-100 text-sky-600'
-                }`}
-              >
-                <Clock className="w-4 h-4" />
-              </div>
+            <div className="stats-record">
+              <Trophy size={14} /><span>Kỷ lục</span>
+              <strong>{bestTimes[difficulty.key] === null ? 'Chưa có' : `${bestTimes[difficulty.key]} s`}</strong>
             </div>
-          </div>
+          </section>
 
           {/* Lưới mìn kèm lớp phủ hiệu ứng hạt & vòng sóng xung kích */}
           <div className="board-stage">
@@ -1471,8 +1391,16 @@ export default function App() {
             darkMode ? 'text-slate-400' : 'text-slate-500'
           }`}
         >
-          {isTabletLayout ? (
-            <><strong>Cách chơi</strong><span>Chạm hoặc dùng bút để mở ô.</span><span>Nhấn giữ, nhấp chuột phải hoặc bật Cắm cờ để đánh dấu.</span><span>Bàn phím dùng phím mũi tên để di chuyển, Enter để mở và F để cắm cờ.</span></>
+          {isLandscape ? (
+            <details className="guide-card" open={isTabletLayout || undefined}>
+              <summary><BookOpen size={16} /><strong>Hướng dẫn</strong><ChevronDown className="guide-chevron" size={16} /></summary>
+              <div className="guide-rows">
+                <div><MousePointerClick size={16} /><span><strong>Mở ô</strong><small>Chạm / nhấp</small></span></div>
+                <div><Flag size={16} /><span><strong>Cắm cờ</strong><small>Nhấn giữ / nhấp phải</small></span></div>
+                <div><ShieldCheck size={16} /><span><strong>Lượt đầu</strong><small>Luôn an toàn</small></span></div>
+                {isTabletLayout && <p>Phím tắt khi chọn ô · Mũi tên, Enter, F</p>}
+              </div>
+            </details>
           ) : 'Chạm/nhấp: Mở ô · Nhấn giữ hoặc bật Cắm cờ: Đánh dấu · Lượt đầu an toàn'}
         </div>
       </div>
