@@ -1100,24 +1100,15 @@ export default function App() {
   }
 
   return (
-    <div
-      className={`app-shell ${isLandscape ? 'landscape-shell' : ''} ${darkMode ? 'dark-game' : 'light-game'} min-h-[100dvh] w-screen overflow-x-hidden overflow-y-auto flex flex-col items-center ${
-        isCompactLandscape || viewport.width < 640 ? 'justify-start' : 'justify-center'
-      } px-2 py-3 sm:p-4 transition-colors duration-200 select-none ${
-        darkMode
-          ? 'bg-[#0b1120] text-slate-100'
-          : 'bg-[#f1f5f9] text-slate-900'
-      }`}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <div className={`game-layout w-full max-w-full flex flex-col items-center ${isLandscape ? 'landscape-layout' : ''} ${isTabletLayout ? 'tablet-layout' : ''}`}>
-        {/* Thanh điều khiển tinh gọn phía trên bàn cờ */}
-        <div className={`game-toolbar w-full flex flex-wrap items-center justify-between ${isCompactLandscape ? 'gap-1 mb-1' : 'gap-2 mb-2.5'}`}>
+    <div className={`app-shell ${isLandscape ? 'landscape-shell' : ''} ${darkMode ? 'dark-game' : 'light-game'}`}>
+      <div className={`game-layout ${isLandscape ? 'landscape-layout' : ''} ${isTabletLayout ? 'tablet-layout' : ''}`}>
+        <aside className="game-sidebar" aria-label="Điều khiển ván chơi">
           <div className="landscape-brand">
             <span className="brand-mark"><Bomb size={22} strokeWidth={2.2} /></span>
             <span><strong>MineSweeper</strong><small>REBORN</small></span>
           </div>
-          {/* Chọn mức độ */}
+          <section className="sidebar-section difficulty-section" aria-label="Mức độ">
+            <h2 className="section-label">Mức độ</h2>
           <div
             className={`difficulty-picker flex items-center gap-1 p-1 rounded-xl border ${
               darkMode
@@ -1133,6 +1124,7 @@ export default function App() {
                   key={key}
                   onClick={() => { setBoardZoom(1); handleSelectDifficulty(key); }}
                   aria-pressed={isSelected}
+                  title={item.label}
                   className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     isSelected
                       ? darkMode
@@ -1143,21 +1135,39 @@ export default function App() {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {item.label}
+                  {item.label.split(' (')[0]}
                 </button>
               );
             })}
           </div>
 
-          {/* Chuỗi bấm đúng liên tiếp + Chế độ chuột / cảm ứng, Âm thanh & Sáng/Tối */}
-          <div className="game-actions flex items-center gap-1.5">
-            {streak >= 2 && status === 'PLAYING' && (
-              <div className="px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 flex items-center gap-1 animate-tile-reveal">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Chuỗi ×{streak}</span>
+          </section>
+          <section className="game-stats" aria-label="Trạng thái ván chơi">
+            <div className="stats-heading">
+              <strong>Ván hiện tại</strong>
+              {!isFinished && <button className="restart-button" onClick={() => resetGame()} aria-label="Chơi lại ván mới" title="Chơi lại ván mới">
+                <RotateCcw size={15} /><span>Chơi lại</span>
+              </button>}
+            </div>
+            <div className="stats-metrics">
+              <div className="stat-tile stat-mines">
+                <span className="stat-label">Mìn còn lại</span>
+                <div className="stat-reading"><strong>{formatCounter(remainingMines)}</strong><Bomb size={17} /></div>
               </div>
-            )}
+              <div className="stat-tile stat-time">
+                <span className="stat-label">Thời gian</span>
+                <div className="stat-reading"><strong>{formatCounter(seconds)}<small>s</small></strong><Clock size={17} /></div>
+              </div>
+            </div>
+            <div className="stats-record">
+              <Trophy size={14} /><span>Kỷ lục</span>
+              <strong>{bestTimes[difficulty.key] === null ? 'Chưa có' : `${bestTimes[difficulty.key]} s`}</strong>
+            </div>
+          </section>
 
+          <section className="sidebar-section controls-section" aria-label="Điều khiển">
+            <h2 className="section-label">Thao tác</h2>
+          <div className="game-actions flex items-center gap-1.5">
             <button
               onClick={() => setTouchFlagMode(!touchFlagMode)}
               aria-pressed={touchFlagMode}
@@ -1185,6 +1195,8 @@ export default function App() {
 
             <button
               onClick={() => setSoundEnabled(!soundEnabled)}
+              aria-label={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
+              aria-pressed={soundEnabled}
               title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
               className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
                 darkMode
@@ -1197,6 +1209,8 @@ export default function App() {
 
             <button
               onClick={() => setDarkMode(!darkMode)}
+              aria-label="Giao diện tối"
+              aria-pressed={darkMode}
               title="Đổi giao diện Sáng / Tối"
               className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
                 darkMode
@@ -1207,6 +1221,7 @@ export default function App() {
               {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
+          </section>
           <section className="landscape-zoom" aria-label="Thu phóng bàn cờ">
             <div className="zoom-heading"><span><Scan size={15} />Thu phóng</span><strong>{Math.round(boardZoom * 100)}%</strong></div>
             <div className="zoom-controls">
@@ -1215,48 +1230,25 @@ export default function App() {
               <button aria-label="Phóng to bàn cờ" disabled={boardZoom >= 2} onClick={() => setBoardZoom(z => Math.min(2, z + 0.5))}><Plus size={16} /></button>
             </div>
           </section>
-        </div>
-
-        {/* Khung chính của trò chơi */}
-        <div
-          className={`game-frame ${isCompactLandscape ? 'rounded-2xl p-2' : 'rounded-3xl p-3 sm:p-4'} border shadow-2xl transition-all duration-200 ${
-            darkMode ? 'bg-slate-900/95' : 'bg-white'
-          } ${auraBorderClass} ${status === 'LOST' ? 'animate-board-shake' : ''}`}
-        >
-          <section className="game-stats" aria-label="Trạng thái ván chơi">
-            <div className="stats-heading">
-              <strong>Ván hiện tại</strong>
-              <button className="restart-button" onClick={() => resetGame()} aria-label="Chơi lại ván mới" title="Chơi lại ván mới">
-                <RotateCcw size={15} /><span>Chơi lại</span>
-              </button>
+          <details className="guide-card">
+            <summary><BookOpen size={16} /><strong>Hướng dẫn</strong><ChevronDown className="guide-chevron" size={16} /></summary>
+            <div className="guide-rows">
+              <div><MousePointerClick size={16} /><span><strong>Mở ô</strong><small>Chạm / nhấp</small></span></div>
+              <div><Flag size={16} /><span><strong>Cắm cờ</strong><small>Nhấn giữ / nhấp phải</small></span></div>
+              <div><ShieldCheck size={16} /><span><strong>Lượt đầu</strong><small>Luôn an toàn</small></span></div>
+              <p>Phím tắt · Mũi tên, Enter, F</p>
             </div>
-            <div className="stats-metrics">
-              <div className="stat-tile stat-mines">
-                <span className="stat-label">Mìn còn lại</span>
-                <div className="stat-reading"><strong>{formatCounter(remainingMines)}</strong><Bomb size={17} /></div>
-              </div>
-              <div className="stat-tile stat-time">
-                <span className="stat-label">Thời gian</span>
-                <div className="stat-reading"><strong>{formatCounter(seconds)}<small>s</small></strong><Clock size={17} /></div>
-              </div>
+          </details>
+        </aside>
+        <main className={`board-stage ${status === 'WON' ? 'stage-won' : status === 'LOST' ? 'stage-lost' : ''}`}>
+          <div className="stage-heading" aria-live="polite">
+            <div>
+              <span className="stage-eyebrow">{isFinished ? 'KẾT QUẢ VÁN' : 'BÀN CỜ'}</span>
+              <strong className="stage-title">{status === 'WON' ? <><Trophy size={20} />Chiến thắng</> : status === 'LOST' ? <><Bomb size={20} />Game Over</> : difficulty.label.split(' (')[0]}</strong>
+              {isFinished && <span className="result-description">{status === 'WON' ? `Đã mở mọi ô an toàn trong ${seconds} giây.` : 'Bạn đã mở trúng mìn. Chơi lại để thử tiếp.'}</span>}
             </div>
-            <div className="stats-record">
-              <Trophy size={14} /><span>Kỷ lục</span>
-              <strong>{bestTimes[difficulty.key] === null ? 'Chưa có' : `${bestTimes[difficulty.key]} s`}</strong>
-            </div>
-          </section>
-
-          {/* Lưới mìn kèm lớp phủ hiệu ứng hạt & vòng sóng xung kích */}
-          <div className="board-stage">
-          {isTabletLayout && (
-            <div className="stage-heading">
-              <div>
-                <span className="stage-eyebrow">BÀN CỜ</span>
-                <strong>{difficulty.label.split(' (')[0]}</strong>
-              </div>
-              <span className="stage-status">{status === 'IDLE' ? 'Sẵn sàng' : status === 'PLAYING' ? 'Đang chơi' : status === 'WON' ? 'Đã thắng' : 'Kết thúc'}</span>
-            </div>
-          )}
+            {isFinished ? <button className="result-restart" onClick={() => resetGame()}><RotateCcw size={16} />Chơi lại</button> : <span className="stage-status">{streak >= 2 && status === 'PLAYING' ? <><Sparkles size={14} />Chuỗi ×{streak}</> : status === 'IDLE' ? 'Sẵn sàng' : 'Đang chơi'}</span>}
+          </div>
           <div className="stage-board-slot" ref={stageSlotRef}>
           <div
             ref={boardContainerRef}
@@ -1336,73 +1328,10 @@ export default function App() {
             </div>
           </div>
           </div>
-          {isTabletLayout && (
-            <div className="stage-footer">
-              <span>{difficulty.rows} hàng · {difficulty.cols} cột · {difficulty.rows * difficulty.cols} ô</span>
-              <span>{Math.round(boardZoom * 100)}%</span>
-            </div>
-          )}
+          <div className="stage-footer">
+            <span>{difficulty.rows} hàng · {difficulty.cols} cột · {difficulty.rows * difficulty.cols} ô</span>
           </div>
-
-          {/* Thông báo Thắng (You Win) hoặc Thua (Game Over) */}
-          {(status === 'WON' || status === 'LOST') && (
-            <div
-              className={`game-result ${isCompactLandscape ? 'mt-1 px-2 py-1.5 rounded-xl' : 'mt-3 px-3.5 py-2.5 rounded-2xl'} border flex items-center justify-between gap-3 animate-tile-reveal ${
-                status === 'WON'
-                  ? darkMode
-                    ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
-                    : 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                  : darkMode
-                  ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
-                  : 'bg-rose-50 border-rose-300 text-rose-900'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                {status === 'WON' ? (
-                  <Trophy className="w-4 h-4 text-emerald-400 shrink-0" />
-                ) : (
-                  <Bomb className="w-4 h-4 text-rose-400 shrink-0" />
-                )}
-                <span className="font-bold text-xs sm:text-sm">
-                  {status === 'WON'
-                    ? `You Win! Mở hết các ô an toàn trong ${seconds} giây.`
-                    : 'Game Over! Bạn đã chạm trúng mìn.'}
-                </span>
-              </div>
-
-              <button
-                onClick={() => resetGame()}
-                className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-transform active:scale-95 cursor-pointer ${
-                  status === 'WON'
-                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                    : 'bg-rose-500 hover:bg-rose-400 text-white'
-                }`}
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Chơi lại</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Ghi chú thao tác gọn gàng */}
-        <div
-          className={`game-hint ${isCompactLandscape ? 'mt-1 text-[10px]' : 'mt-2 text-[11px]'} text-center ${
-            darkMode ? 'text-slate-400' : 'text-slate-500'
-          }`}
-        >
-          {isLandscape ? (
-            <details className="guide-card" open={isTabletLayout || undefined}>
-              <summary><BookOpen size={16} /><strong>Hướng dẫn</strong><ChevronDown className="guide-chevron" size={16} /></summary>
-              <div className="guide-rows">
-                <div><MousePointerClick size={16} /><span><strong>Mở ô</strong><small>Chạm / nhấp</small></span></div>
-                <div><Flag size={16} /><span><strong>Cắm cờ</strong><small>Nhấn giữ / nhấp phải</small></span></div>
-                <div><ShieldCheck size={16} /><span><strong>Lượt đầu</strong><small>Luôn an toàn</small></span></div>
-                {isTabletLayout && <p>Phím tắt khi chọn ô · Mũi tên, Enter, F</p>}
-              </div>
-            </details>
-          ) : 'Chạm/nhấp: Mở ô · Nhấn giữ hoặc bật Cắm cờ: Đánh dấu · Lượt đầu an toàn'}
-        </div>
+        </main>
       </div>
     </div>
   );
