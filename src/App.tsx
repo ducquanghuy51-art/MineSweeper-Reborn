@@ -1112,17 +1112,11 @@ export default function App() {
         <aside className="game-sidebar" aria-label="Điều khiển ván chơi">
           <div className="landscape-brand">
             <span className="brand-mark"><Bomb size={22} strokeWidth={2.2} /></span>
-            <span><strong>MineSweeper</strong><small>REBORN</small></span>
+            <span className="brand-wordmark"><strong>MineSweeper</strong><small>REBORN</small></span>
           </div>
           <section className="sidebar-section difficulty-section" aria-label="Mức độ">
             <h2 className="section-label">Mức độ</h2>
-          <div
-            className={`difficulty-picker flex items-center gap-1 p-1 rounded-xl border ${
-              darkMode
-                ? 'bg-slate-900 border-slate-800'
-                : 'bg-slate-200/80 border-slate-300/80'
-            }`}
-          >
+          <div className="difficulty-picker">
             {(Object.keys(DIFFICULTIES) as DifficultyKey[]).map((key) => {
               const item = DIFFICULTIES[key];
               const isSelected = difficulty.key === key;
@@ -1131,18 +1125,13 @@ export default function App() {
                   key={key}
                   onClick={() => { setBoardZoom(1); handleSelectDifficulty(key); }}
                   aria-pressed={isSelected}
+                  aria-label={item.label}
                   title={item.label}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                    isSelected
-                      ? darkMode
-                        ? 'bg-slate-800 text-white shadow-sm'
-                        : 'bg-white text-slate-900 shadow-sm'
-                      : darkMode
-                      ? 'text-slate-400 hover:text-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className="difficulty-option"
                 >
-                  {item.label.split(' (')[0]}
+                  <span className="difficulty-indicator" aria-hidden="true" />
+                  <span className="difficulty-name">{item.label.split(' (')[0]}</span>
+                  <span className="difficulty-size" aria-hidden="true">{item.rows}×{item.cols}</span>
                 </button>
               );
             })}
@@ -1152,8 +1141,8 @@ export default function App() {
           <section className="game-stats" aria-label="Trạng thái ván chơi">
             <div className="stats-heading">
               <strong>Ván hiện tại</strong>
-              {!isFinished && <button className="restart-button" onClick={() => resetGame()} aria-label="Chơi lại ván mới" title="Chơi lại ván mới">
-                <RotateCcw size={15} /><span>Chơi lại</span>
+              {status === 'PLAYING' && <button className="restart-button" onClick={() => resetGame()} aria-label="Chơi lại ván mới" title="Chơi lại ván mới">
+                <RotateCcw size={16} />
               </button>}
             </div>
             <div className="stats-metrics">
