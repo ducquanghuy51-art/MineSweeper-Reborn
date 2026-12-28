@@ -129,7 +129,7 @@
 .light-game .board-stage { background: radial-gradient(ellipse at 50% 35%, #fff, #e1eaf4 78%); }
 .stage-heading, .stage-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--panel-muted); }
 .stage-heading { flex: none; min-height: 56px; padding: 0 2px 10px; border-bottom: 1px solid var(--panel-border); }
-.stage-heading > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stage-heading > .stage-intro { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stage-eyebrow { color: var(--panel-accent); font-size: 10px; font-weight: 800; letter-spacing: 0.15em; }
 .stage-heading strong { color: var(--panel-text); font-size: 21px; line-height: 1.2; letter-spacing: -0.035em; }
 .stage-status { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 5px 9px; border: 1px solid var(--panel-border); border-radius: 20px; background: var(--control-bg); color: var(--panel-accent); font-size: 12px; font-weight: 700; }
@@ -145,6 +145,46 @@
 .game-board button { border-radius: min(6px, 22%); }
 .stage-footer { flex: none; padding-top: 8px; border-top: 1px solid var(--panel-border); font-size: 12px; font-variant-numeric: tabular-nums; }
 .stage-title { display: inline-flex; align-items: center; gap: 8px; }
+.board-stage { container: board-stage / inline-size; }
+.stage-heading { min-height: 72px; }
+.stage-eyebrow { display: inline-flex; align-items: center; gap: 8px; }
+.stage-streak { display: inline-flex; align-items: center; gap: 3px; color: var(--panel-accent); letter-spacing: 0; }
+.stage-tools, .tool-group { display: flex; align-items: center; }
+.stage-tools { justify-content: flex-end; gap: 8px; flex: none; }
+.tool-group { gap: 5px; }
+.tool-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: var(--control-bg);
+  color: var(--panel-text);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tool-button svg { flex: none; }
+.tool-button:hover:not(:disabled) { border-color: var(--panel-accent); }
+.tool-button:disabled { cursor: default; opacity: 0.5; }
+.tool-selected { color: var(--record-color); border-color: var(--record-color); }
+.zoom-tools { gap: 0; border: 1px solid var(--panel-border); border-radius: 10px; background: var(--control-bg); }
+.zoom-tools .tool-button { min-width: 34px; height: 38px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; }
+.zoom-tools .zoom-value { min-width: 48px; border-radius: 0; border-inline: 1px solid var(--panel-border); font-size: 12px; font-variant-numeric: tabular-nums; }
+.zoom-tools .zoom-value:disabled { opacity: 1; }
+.pause-button, .stage-tools .stage-status, .stage-tools .result-restart { min-width: 106px; height: 40px; justify-content: center; }
+.stage-tools .stage-status { padding: 0 10px; }
+.pause-button[aria-pressed='true'] { border-color: var(--panel-accent); color: var(--panel-accent); }
+.stage-board-slot { position: relative; }
+.board-paused .game-board { visibility: hidden; }
+.pause-cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--panel-border); border-radius: 16px; background: var(--tile-bg); color: var(--panel-muted); text-align: center; font-size: 13px; }
+.pause-cover strong { color: var(--panel-text); font-size: 18px; }
+.pause-symbol { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--control-bg); color: var(--panel-accent); }
 .result-restart {
   display: inline-flex;
   align-items: center;
@@ -177,6 +217,20 @@
 .tablet-layout .game-actions > button:not(:first-child) { min-width: 44px; }
 .tablet-layout .zoom-controls { grid-template-columns: 44px minmax(0, 1fr) 44px; }
 .tablet-layout .board-stage { padding: 18px 20px; }
+@container board-stage (max-width: 720px) {
+  .stage-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .stage-tools { justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
+}
+@container board-stage (max-width: 420px) {
+  .stage-tools { gap: 4px; }
+  .tool-group { gap: 3px; }
+  .tool-button { min-width: 36px; height: 36px; padding: 0 7px; font-size: 12px; }
+  .zoom-tools { gap: 0; }
+  .zoom-tools .tool-button { min-width: 28px; height: 34px; padding: 0 4px; }
+  .zoom-tools .zoom-value { min-width: 40px; }
+  .pause-button, .stage-tools .stage-status, .stage-tools .result-restart { min-width: 88px; height: 36px; }
+  .mode-button span { display: none; }
+}
 @media (max-height: 520px) and (orientation: landscape) {
   .landscape-layout .game-sidebar { gap: 7px; padding: 9px; }
   .landscape-layout .landscape-brand strong { font-size: 16px; }

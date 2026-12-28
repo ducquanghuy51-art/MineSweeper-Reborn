@@ -21,6 +21,8 @@ import {
   BookOpen,
   ShieldCheck,
   ChevronDown,
+  Pause,
+  Play,
 } from 'lucide-react';
 
 type DifficultyKey = 'beginner' | 'intermediate' | 'expert';
@@ -97,6 +99,7 @@ interface SavedGame {
   difficulty: DifficultyKey;
   board: CellData[][];
   status: GameStatus;
+  isPaused?: boolean;
   flagsCount: number;
   seconds: number;
   soundEnabled: boolean;
@@ -141,6 +144,7 @@ function readSavedGame(): SavedGame | null {
       status: boardIsValid && (saved.status === 'PLAYING' || saved.status === 'WON' || saved.status === 'LOST')
         ? saved.status
         : 'IDLE',
+      isPaused: saved.status === 'PLAYING' && saved.isPaused === true,
       flagsCount: typeof saved.flagsCount === 'number' ? saved.flagsCount : 0,
       seconds: typeof seconds === 'number' && Number.isFinite(seconds) ? Math.min(999, Math.max(0, seconds)) : 0,
       soundEnabled: saved.soundEnabled !== false,
@@ -206,6 +210,7 @@ export default function App() {
     savedGame?.board ?? createEmptyBoard(DIFFICULTIES.beginner.rows, DIFFICULTIES.beginner.cols)
   );
   const [status, setStatus] = useState<GameStatus>(() => savedGame?.status ?? 'IDLE');
+  const [isPaused, setIsPaused] = useState(() => savedGame?.status === 'PLAYING' && savedGame.isPaused === true);
   const [flagsCount, setFlagsCount] = useState<number>(() => savedGame?.flagsCount ?? 0);
   const [seconds, setSeconds] = useState<number>(() => savedGame?.seconds ?? 0);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => savedGame?.soundEnabled ?? true);
@@ -292,6 +297,7 @@ export default function App() {
         difficulty: difficulty.key,
         board,
         status,
+        isPaused,
         flagsCount,
         seconds: secondsRef.current,
         soundEnabled,
@@ -303,7 +309,7 @@ export default function App() {
     } catch {
       // A storage quota or privacy setting should not interrupt a game.
     }
-  }, [difficulty, board, status, flagsCount, soundEnabled, touchFlagMode, darkMode, bestTimes]);
+  }, [difficulty, board, status, isPaused, flagsCount, soundEnabled, touchFlagMode, darkMode, bestTimes]);
 
   useEffect(() => {
     try {
@@ -522,18 +528,19 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (status !== 'PLAYING' || !isAppActive || nativePortrait) return;
+    if (status !== 'PLAYING' || isPaused || !isAppActive || nativePortrait) return;
     const interval = setInterval(() => {
       setSeconds((prev) => (prev < 999 ? prev + 1 : 999));
     }, 1000);
     return () => clearInterval(interval);
-  }, [status, isAppActive, nativePortrait]);
+  }, [status, isPaused, isAppActive, nativePortrait]);
 
   const resetGame = useCallback(
     (customDiff?: DifficultyConfig) => {
       const targetDiff = customDiff || difficulty;
       setBoard(createEmptyBoard(targetDiff.rows, targetDiff.cols));
       setStatus('IDLE');
+      setIsPaused(false);
       setFlagsCount(0);
       setSeconds(0);
       setStreak(0);
@@ -683,7 +690,7 @@ export default function App() {
     ? isFinished ? 9 : 11
     : 16;
   const fitCellSize = Math.max(isLandscape ? 8 : minimumCellSize, Math.min(maxIdealCell, maxCellByWidth, maxCellByHeight));
-  const cellSize = Math.round(fitCellSize * (isLandscape ? boardZoom : 1));
+  const cellSize = Math.round(fitCellSize * boardZoom);
   const compactFontFloor = isCompactLandscape && isFinished ? 9 : 11;
   const cellFontSize = Math.min(cellSize - 2, Math.max(compactFontFloor, Math.round(cellSize * 0.45)));
   const iconFontSize = Math.min(cellSize - 2, Math.max(compactFontFloor, Math.round(cellSize * 0.44)));
@@ -756,7 +763,7 @@ export default function App() {
   };
 
   const toggleFlag = (r: number, c: number) => {
-    if (status === 'WON' || status === 'LOST') return;
+    if (isPaused || status === 'WON' || status === 'LOST') return;
     const cell = board[r][c];
     if (cell.isRevealed) return;
 
@@ -799,7 +806,7 @@ export default function App() {
   };
 
   const handleCellClick = (r: number, c: number) => {
-    if (status === 'WON' || status === 'LOST') return;
+    if (isPaused || status === 'WON' || status === 'LOST') return;
 
     if (touchFlagMode) {
       toggleFlag(r, c);
@@ -840,7 +847,7 @@ export default function App() {
   };
 
   const handleCellDoubleClick = (r: number, c: number) => {
-    if (status !== 'PLAYING') return;
+    if (isPaused || status !== 'PLAYING') return;
     const cell = board[r][c];
     if (!cell.isRevealed || cell.neighborMines === 0) return;
 
@@ -911,7 +918,7 @@ export default function App() {
 
   const startLongPress = (r: number, c: number, pointerType: string) => {
     longPressTriggeredRef.current = false;
-    if (pointerType === 'mouse' || status === 'WON' || status === 'LOST') return;
+    if (pointerType === 'mouse' || isPaused || status === 'WON' || status === 'LOST') return;
     const cell = board[r][c];
     if (cell.isRevealed) return;
 
@@ -1165,71 +1172,6 @@ export default function App() {
             </div>
           </section>
 
-          <section className="sidebar-section controls-section" aria-label="Điều khiển">
-            <h2 className="section-label">Thao tác</h2>
-          <div className="game-actions flex items-center gap-1.5">
-            <button
-              onClick={() => setTouchFlagMode(!touchFlagMode)}
-              aria-pressed={touchFlagMode}
-              title="Chuyển đổi thao tác nhấp giữa Mở ô và Cắm cờ"
-              className={`px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                touchFlagMode
-                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-400'
-                  : darkMode
-                  ? 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {touchFlagMode ? (
-                <>
-                  <Flag className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                  <span>Cắm cờ</span>
-                </>
-              ) : (
-                <>
-                  <MousePointerClick className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Mở ô</span>
-                </>
-              )}
-            </button>
-
-            <button
-              onClick={() => setSoundEnabled(!soundEnabled)}
-              aria-label={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
-              aria-pressed={soundEnabled}
-              title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
-              className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
-                  : 'bg-white border-slate-200 text-slate-700 hover:text-slate-900'
-              }`}
-            >
-              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 opacity-50" />}
-            </button>
-
-            <button
-              onClick={() => setDarkMode(!darkMode)}
-              aria-label="Giao diện tối"
-              aria-pressed={darkMode}
-              title="Đổi giao diện Sáng / Tối"
-              className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
-                  : 'bg-white border-slate-200 text-slate-700 hover:text-slate-900'
-              }`}
-            >
-              {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-            </button>
-          </div>
-          </section>
-          <section className="landscape-zoom" aria-label="Thu phóng bàn cờ">
-            <div className="zoom-heading"><span><Scan size={15} />Thu phóng</span><strong>{Math.round(boardZoom * 100)}%</strong></div>
-            <div className="zoom-controls">
-              <button aria-label="Thu nhỏ bàn cờ" disabled={boardZoom <= 1} onClick={() => setBoardZoom(z => Math.max(1, z - 0.5))}><Minus size={16} /></button>
-              <button className="zoom-fit" title="Đưa bàn cờ về kích thước vừa màn hình" onClick={() => setBoardZoom(1)}><Scan size={14} />Vừa màn hình</button>
-              <button aria-label="Phóng to bàn cờ" disabled={boardZoom >= 2} onClick={() => setBoardZoom(z => Math.min(2, z + 0.5))}><Plus size={16} /></button>
-            </div>
-          </section>
           <details className="guide-card">
             <summary><BookOpen size={16} /><strong>Hướng dẫn</strong><ChevronDown className="guide-chevron" size={16} /></summary>
             <div className="guide-rows">
@@ -1241,17 +1183,43 @@ export default function App() {
           </details>
         </aside>
         <main className={`board-stage ${status === 'WON' ? 'stage-won' : status === 'LOST' ? 'stage-lost' : ''}`}>
-          <div className="stage-heading" aria-live="polite">
-            <div>
-              <span className="stage-eyebrow">{isFinished ? 'KẾT QUẢ VÁN' : 'BÀN CỜ'}</span>
+          <div className="stage-heading">
+            <div className="stage-intro" aria-live="polite">
+              <span className="stage-eyebrow">{isFinished ? 'KẾT QUẢ VÁN' : 'BÀN CỜ'}{!isFinished && !isPaused && streak >= 2 && <span className="stage-streak"><Sparkles size={12} />×{streak}</span>}</span>
               <strong className="stage-title">{status === 'WON' ? <><Trophy size={20} />Chiến thắng</> : status === 'LOST' ? <><Bomb size={20} />Game Over</> : difficulty.label.split(' (')[0]}</strong>
               {isFinished && <span className="result-description">{status === 'WON' ? `Đã mở mọi ô an toàn trong ${seconds} giây.` : 'Bạn đã mở trúng mìn. Chơi lại để thử tiếp.'}</span>}
             </div>
-            {isFinished ? <button className="result-restart" onClick={() => resetGame()}><RotateCcw size={16} />Chơi lại</button> : <span className="stage-status">{streak >= 2 && status === 'PLAYING' ? <><Sparkles size={14} />Chuỗi ×{streak}</> : status === 'IDLE' ? 'Sẵn sàng' : 'Đang chơi'}</span>}
+            <div className="stage-tools" aria-label="Điều khiển bàn cờ">
+              <div className="tool-group touch-tools">
+                <button className={`tool-button mode-button ${touchFlagMode ? 'tool-selected' : ''}`} aria-pressed={touchFlagMode} title="Chuyển giữa mở ô và cắm cờ" onClick={() => setTouchFlagMode(v => !v)}>
+                  {touchFlagMode ? <Flag size={17} /> : <MousePointerClick size={17} />}
+                  <span>{touchFlagMode ? 'Cắm cờ' : 'Mở ô'}</span>
+                </button>
+              </div>
+              <div className="tool-group zoom-tools" aria-label="Thu phóng bàn cờ">
+                <button className="tool-button" aria-label="Thu nhỏ bàn cờ" disabled={boardZoom <= 1} onClick={() => setBoardZoom(z => Math.max(1, z - 0.5))}><Minus size={16} /></button>
+                <button className="tool-button zoom-value" aria-label="Vừa màn hình" title="Đưa bàn cờ về kích thước vừa màn hình" disabled={boardZoom === 1} onClick={() => setBoardZoom(1)}>{Math.round(boardZoom * 100)}%</button>
+                <button className="tool-button" aria-label="Phóng to bàn cờ" disabled={boardZoom >= 2} onClick={() => setBoardZoom(z => Math.min(2, z + 0.5))}><Plus size={16} /></button>
+              </div>
+              <div className="tool-group preference-tools">
+                <button className="tool-button" aria-label={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'} aria-pressed={soundEnabled} title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'} onClick={() => setSoundEnabled(v => !v)}>{soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
+                <button className="tool-button" aria-label="Giao diện tối" aria-pressed={darkMode} title="Đổi giao diện sáng / tối" onClick={() => setDarkMode(v => !v)}>{darkMode ? <Sun size={17} /> : <Moon size={17} />}</button>
+              </div>
+              {isFinished ? <button className="result-restart" onClick={() => resetGame()}><RotateCcw size={16} />Chơi lại</button> : status === 'IDLE' ? <span className="stage-status">Sẵn sàng</span> : (
+                <button className="tool-button pause-button" aria-pressed={isPaused} onClick={() => {
+                  cancelLongPress();
+                  setIsPaused(v => !v);
+                  setBursts([]);
+                }}>
+                  {isPaused ? <Play size={17} /> : <Pause size={17} />}{isPaused ? 'Tiếp tục' : 'Tạm dừng'}
+                </button>
+              )}
+            </div>
           </div>
-          <div className="stage-board-slot" ref={stageSlotRef}>
+          <div className={`stage-board-slot ${isPaused ? "board-paused" : ""}`} ref={stageSlotRef}>
           <div
             ref={boardContainerRef}
+            inert={isPaused}
             className={`game-board relative ${isCompactLandscape ? 'p-1' : 'p-2'} rounded-2xl border flex justify-center items-center max-w-full overflow-auto overscroll-contain ${
               darkMode
                 ? 'bg-slate-950/90 border-slate-800/80'
@@ -1327,6 +1295,7 @@ export default function App() {
               ))}
             </div>
           </div>
+          {isPaused && <div className="pause-cover" role="status"><span className="pause-symbol"><Pause size={23} /></span><strong>Ván đang tạm dừng</strong><span>Nhấn Tiếp tục để chơi tiếp.</span></div>}
           </div>
           <div className="stage-footer">
             <span>{difficulty.rows} hàng · {difficulty.cols} cột · {difficulty.rows * difficulty.cols} ô</span>
